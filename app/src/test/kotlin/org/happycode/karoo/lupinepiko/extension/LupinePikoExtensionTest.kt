@@ -8,13 +8,16 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.pm.PackageManager
+import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.internal.Emitter
 import io.hammerhead.karooext.models.ConnectionStatus
 import io.hammerhead.karooext.models.DataType
 import io.hammerhead.karooext.models.Device
 import io.hammerhead.karooext.models.DeviceEvent
 import io.hammerhead.karooext.models.OnConnectionStatus
+import io.hammerhead.karooext.models.StreamState
 import io.kotest.core.spec.style.ShouldSpec
+import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -27,10 +30,13 @@ import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -39,9 +45,11 @@ import org.happycode.karoo.lupinepiko.adapters.ble.DefaultLupineBleGateway
 import org.happycode.karoo.lupinepiko.adapters.ble.LupineBleManager
 import org.happycode.karoo.lupinepiko.adapters.ble.LupinePacketCodec
 import org.happycode.karoo.lupinepiko.adapters.storage.SharedPrefsLightConfigRepository
+import org.happycode.karoo.lupinepiko.application.BatteryAlertDispatcher
 import org.happycode.karoo.lupinepiko.application.CycleLightModeUseCase
 import org.happycode.karoo.lupinepiko.application.QuickDimToggleUseCase
 import org.happycode.karoo.lupinepiko.application.TogglePowerUseCase
+import org.happycode.karoo.lupinepiko.domain.BatteryAlertLevel
 import org.happycode.karoo.lupinepiko.domain.BleConnectionState
 import org.happycode.karoo.lupinepiko.domain.LightMode
 import org.happycode.karoo.lupinepiko.domain.LightState
@@ -56,6 +64,9 @@ class LupinePikoExtensionTest : ShouldSpec({
         bluetoothStateFlow: Flow<Boolean> = flowOf(true),
         scope: CoroutineScope = CoroutineScope(UnconfinedTestDispatcher()),
         bleManagerFactory: (String, CoroutineScope) -> LupineBleManager = { _, _ -> mockk(relaxed = true) },
+        statusPollIntervalMs: Long = LupinePikoExtension.DEFAULT_STATUS_POLL_INTERVAL_MS,
+        telemetryTimeoutMs: Long = LupinePikoExtension.DEFAULT_TELEMETRY_TIMEOUT_MS,
+        batteryAlertDispatcher: BatteryAlertDispatcher = BatteryAlertDispatcher { _, _ -> },
         isConnected: Boolean = true,
         commandSender: (suspend (ByteArray) -> Unit)? = {},
     ): LupinePikoExtension {
@@ -79,6 +90,9 @@ class LupinePikoExtensionTest : ShouldSpec({
             quickDimToggleUseCase = QuickDimToggleUseCase(gateway = gateway, configRepository = configRepo),
             cycleLightModeUseCase = CycleLightModeUseCase(gateway = gateway, configRepository = configRepo),
             togglePowerUseCase = TogglePowerUseCase(gateway = gateway, configRepository = configRepo),
+            statusPollIntervalMs = statusPollIntervalMs,
+            telemetryTimeoutMs = telemetryTimeoutMs,
+            batteryAlertDispatcher = batteryAlertDispatcher,
         )
     }
 
@@ -150,6 +164,22 @@ class LupinePikoExtensionTest : ShouldSpec({
                             DataType.dataTypeId(
                                 LupinePikoExtension.EXTENSION_ID,
                                 LupineGraphicalDataType.TYPE_BRIGHTNESS_BAR,
+                            ),
+                            DataType.dataTypeId(
+                                LupinePikoExtension.EXTENSION_ID,
+                                LupineNumericDataType.TYPE_BATTERY_VOLTAGE,
+                            ),
+                            DataType.dataTypeId(
+                                LupinePikoExtension.EXTENSION_ID,
+                                LupineNumericDataType.TYPE_CONSUMED_CAPACITY,
+                            ),
+                            DataType.dataTypeId(
+                                LupinePikoExtension.EXTENSION_ID,
+                                LupineNumericDataType.TYPE_LED_POWER,
+                            ),
+                            DataType.dataTypeId(
+                                LupinePikoExtension.EXTENSION_ID,
+                                LupineNumericDataType.TYPE_LAMP_TEMPERATURE,
                             ),
                         )
                 }
@@ -370,12 +400,282 @@ class LupinePikoExtensionTest : ShouldSpec({
         afterPowerOff shouldBe LightMode.OFF
     }
 
-    should("expose light control and brightness bar graphical data types") {
+    should("expose light control brightness bar and numeric telemetry data types when types are queried") {
         // then
         extension.types.map { it.typeId } shouldBe listOf(
             LupineGraphicalDataType.TYPE_LIGHT_CONTROL,
             LupineGraphicalDataType.TYPE_BRIGHTNESS_BAR,
+            LupineNumericDataType.TYPE_BATTERY_VOLTAGE,
+            LupineNumericDataType.TYPE_CONSUMED_CAPACITY,
+            LupineNumericDataType.TYPE_LED_POWER,
+            LupineNumericDataType.TYPE_LAMP_TEMPERATURE,
         )
+    }
+
+    should("periodically poll status when connected and stop polling when disconnected or cancelled") {
+        val testDispatcher = StandardTestDispatcher()
+        runTest(testDispatcher) {
+            // given
+            val connectionStateFlow = MutableStateFlow(BleConnectionState.DISCONNECTED)
+            val notificationsEnabledFlow = MutableSharedFlow<Unit>()
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns connectionStateFlow
+                every { notificationsEnabled } returns notificationsEnabledFlow
+                every { incomingData } returns MutableSharedFlow()
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                statusPollIntervalMs = 3_000L,
+            )
+            val emitter = mockk<Emitter<DeviceEvent>>(relaxed = true)
+            val cancelSlot = slot<() -> Unit>()
+            every { emitter.setCancellable(capture(cancelSlot)) } returns Unit
+
+            // when - connect and enable notifications
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", emitter)
+            runCurrent()
+            connectionStateFlow.value = BleConnectionState.CONNECTED
+            notificationsEnabledFlow.emit(Unit)
+            runCurrent()
+
+            // then - initial poll sent immediately
+            coVerify(exactly = 1) { bleManager.writeCommand(LupinePacketCodec.encodeStatusPoll()) }
+
+            // when - 6 seconds pass while connected
+            advanceTimeBy(3_000L)
+            runCurrent()
+            advanceTimeBy(3_000L)
+            runCurrent()
+
+            // then - two periodic polls sent
+            coVerify(exactly = 3) { bleManager.writeCommand(LupinePacketCodec.encodeStatusPoll()) }
+
+            // when - disconnected for 9 seconds
+            connectionStateFlow.value = BleConnectionState.DISCONNECTED
+            advanceTimeBy(9_000L)
+            runCurrent()
+
+            // then - polling paused while disconnected
+            coVerify(exactly = 3) { bleManager.writeCommand(LupinePacketCodec.encodeStatusPoll()) }
+
+            // when - reconnected and notifications re-enabled
+            connectionStateFlow.value = BleConnectionState.CONNECTED
+            notificationsEnabledFlow.emit(Unit)
+            runCurrent()
+            advanceTimeBy(3_000L)
+            runCurrent()
+
+            // then - polling resumed
+            coVerify(exactly = 5) { bleManager.writeCommand(LupinePacketCodec.encodeStatusPoll()) }
+
+            // when - cancelled
+            cancelSlot.captured.invoke()
+            advanceTimeBy(9_000L)
+            runCurrent()
+
+            // then - no further polls
+            coVerify(exactly = 5) { bleManager.writeCommand(LupinePacketCodec.encodeStatusPoll()) }
+        }
+    }
+
+    should("dispatch low and critical battery alerts and preserve alert state when lamp reconnects") {
+        runTest(UnconfinedTestDispatcher()) {
+            // given
+            val connectionStateFlow = MutableStateFlow(BleConnectionState.DISCONNECTED)
+            val incomingDataFlow = MutableSharedFlow<ByteArray>()
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns connectionStateFlow
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns incomingDataFlow
+            }
+            val dispatchedAlerts = mutableListOf<Pair<BatteryAlertLevel, Double>>()
+            val extensionWithAlerts = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                batteryAlertDispatcher = BatteryAlertDispatcher { level, voltage ->
+                    dispatchedAlerts.add(level to voltage)
+                },
+            )
+            val emitter = mockk<Emitter<DeviceEvent>>(relaxed = true)
+
+            fun statusPacket(adUAkku: Int): ByteArray = byteArrayOf(
+                0x74, 0x26, 0x05, 0x20, 0x04, 10, 0, adUAkku.toByte(),
+                116, 0, 125, 0, 1, 232.toByte(), 0, 0,
+            )
+
+            // when
+            extensionWithAlerts.connectDevice("piko-11:22:33:44:55:66", emitter)
+            connectionStateFlow.value = BleConnectionState.CONNECTED
+            incomingDataFlow.emit(statusPacket(adUAkku = 80)) // 7.20 V -> healthy
+            incomingDataFlow.emit(statusPacket(adUAkku = 72)) // 6.48 V (1/2) -> wait for confirmation
+            incomingDataFlow.emit(statusPacket(adUAkku = 72)) // 6.48 V (2/2) -> LOW
+            incomingDataFlow.emit(statusPacket(adUAkku = 72)) // 6.48 V -> suppressed
+            connectionStateFlow.value = BleConnectionState.DISCONNECTED
+            connectionStateFlow.value = BleConnectionState.CONNECTED
+            incomingDataFlow.emit(statusPacket(adUAkku = 72)) // 6.48 V -> suppressed across reconnect
+            incomingDataFlow.emit(statusPacket(adUAkku = 72)) // 6.48 V -> suppressed across reconnect
+            incomingDataFlow.emit(statusPacket(adUAkku = 67)) // 6.03 V (1/2) -> wait for confirmation
+            incomingDataFlow.emit(statusPacket(adUAkku = 67)) // 6.03 V (2/2) -> CRITICAL
+            connectionStateFlow.value = BleConnectionState.DISCONNECTED
+            connectionStateFlow.value = BleConnectionState.CONNECTED
+            incomingDataFlow.emit(statusPacket(adUAkku = 67)) // 6.03 V -> suppressed across reconnect
+            incomingDataFlow.emit(statusPacket(adUAkku = 67)) // 6.03 V -> suppressed across reconnect
+
+            // then
+            dispatchedAlerts.size shouldBe 2
+            dispatchedAlerts[0].first shouldBe BatteryAlertLevel.LOW
+            dispatchedAlerts[0].second shouldBe (6.48 plusOrMinus 0.01)
+            dispatchedAlerts[1].first shouldBe BatteryAlertLevel.CRITICAL
+            dispatchedAlerts[1].second shouldBe (6.03 plusOrMinus 0.01)
+        }
+    }
+
+    should("stream rounded voltage capacity power and temperature when telemetry packets arrive") {
+        runTest(UnconfinedTestDispatcher()) {
+            // given
+            val connectionStateFlow = MutableStateFlow(BleConnectionState.DISCONNECTED)
+            val incomingDataFlow = MutableSharedFlow<ByteArray>()
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns connectionStateFlow
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns incomingDataFlow
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+            )
+            val voltageStates = mutableListOf<StreamState>()
+            val capacityStates = mutableListOf<StreamState>()
+            val powerStates = mutableListOf<StreamState>()
+            val temperatureStates = mutableListOf<StreamState>()
+
+            fun bindStream(typeId: String, target: MutableList<StreamState>) {
+                val emitter = mockk<Emitter<StreamState>>(relaxed = true)
+                every { emitter.onNext(capture(target)) } returns Unit
+                extensionWithBle.types.first { it.typeId == typeId }.startStream(emitter)
+            }
+
+            bindStream(LupineNumericDataType.TYPE_BATTERY_VOLTAGE, voltageStates)
+            bindStream(LupineNumericDataType.TYPE_CONSUMED_CAPACITY, capacityStates)
+            bindStream(LupineNumericDataType.TYPE_LED_POWER, powerStates)
+            bindStream(LupineNumericDataType.TYPE_LAMP_TEMPERATURE, temperatureStates)
+
+            val validTempPacket = byteArrayOf(
+                0x74, 0x26, 0x05, 0x20, 0x04, 100, 0, 90,
+                116, 0, 154.toByte(), 0, 1, 232.toByte(), 0, 0,
+            )
+            val invalidTempPacket = byteArrayOf(
+                0x74, 0x26, 0x05, 0x20, 0x04, 100, 0, 90,
+                116, 0, 240.toByte(), 0, 1, 232.toByte(), 0, 0,
+            )
+
+            // when
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", mockk(relaxed = true))
+            connectionStateFlow.value = BleConnectionState.CONNECTED
+            incomingDataFlow.emit(validTempPacket)
+            incomingDataFlow.emit(invalidTempPacket)
+
+            // then
+            val voltageStreaming = voltageStates.last() as StreamState.Streaming
+            voltageStreaming.dataPoint.values[DataType.Field.SINGLE] shouldBe 8.1
+
+            val capacityStreaming = capacityStates.last() as StreamState.Streaming
+            capacityStreaming.dataPoint.values[DataType.Field.SINGLE] shouldBe 1.3
+
+            val powerStreaming = powerStates.last() as StreamState.Streaming
+            powerStreaming.dataPoint.values[DataType.Field.SINGLE] shouldBe 12.1
+
+            val validTempStreaming = temperatureStates[1] as StreamState.Streaming
+            validTempStreaming.dataPoint.values[DataType.Field.SINGLE] shouldBe 40.0
+            temperatureStates.last() shouldBe StreamState.NotAvailable
+        }
+    }
+
+    should("clear stale telemetry when lamp stops answering while staying connected") {
+        val testDispatcher = StandardTestDispatcher()
+        runTest(testDispatcher) {
+            // given
+            val connectionStateFlow = MutableStateFlow(BleConnectionState.DISCONNECTED)
+            val incomingDataFlow = MutableSharedFlow<ByteArray>()
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns connectionStateFlow
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns incomingDataFlow
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                statusPollIntervalMs = 3_000L,
+                telemetryTimeoutMs = 10_000L,
+            )
+            val voltageStates = mutableListOf<StreamState>()
+            val voltageEmitter = mockk<Emitter<StreamState>>(relaxed = true)
+            every { voltageEmitter.onNext(capture(voltageStates)) } returns Unit
+            extensionWithBle.types
+                .first { it.typeId == LupineNumericDataType.TYPE_BATTERY_VOLTAGE }
+                .startStream(voltageEmitter)
+
+            val statusPacket = byteArrayOf(
+                0x74, 0x26, 0x05, 0x20, 0x04, 100, 0, 90,
+                116, 0, 154.toByte(), 0, 1, 232.toByte(), 0, 0,
+            )
+
+            // when - first telemetry arrives
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", mockk(relaxed = true))
+            runCurrent()
+            connectionStateFlow.value = BleConnectionState.CONNECTED
+            incomingDataFlow.emit(statusPacket)
+            runCurrent()
+
+            // then - streaming live telemetry
+            (gateway.state.value.telemetry != null) shouldBe true
+            (voltageStates.last() is StreamState.Streaming) shouldBe true
+
+            // when - another packet arrives at 5s, resetting staleness timer
+            advanceTimeBy(5_000L)
+            runCurrent()
+            incomingDataFlow.emit(statusPacket)
+            runCurrent()
+            advanceTimeBy(9_000L)
+            runCurrent()
+
+            // then - still fresh 9s after second packet
+            (gateway.state.value.telemetry != null) shouldBe true
+
+            // when - 10s elapses without a packet
+            advanceTimeBy(1_000L)
+            runCurrent()
+
+            // then - connection preserved, stale telemetry cleared to Searching
+            gateway.state.value.isConnected shouldBe true
+            gateway.state.value.telemetry shouldBe null
+            voltageStates.last() shouldBe StreamState.Searching
+        }
+    }
+
+    should("connect alert dispatcher on create and disconnect it while cancelling scope when destroyed") {
+        // given
+        val lifecycleScope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        val karooSystem = mockk<KarooSystemService>(relaxed = true)
+        val dispatcher = KarooBatteryAlertDispatcher(karooSystemFactory = { karooSystem })
+        val lifecycleExtension = createTestExtension(
+            scope = lifecycleScope,
+            batteryAlertDispatcher = dispatcher,
+        )
+
+        // when
+        lifecycleExtension.onCreate()
+
+        // then
+        verify(exactly = 1) { karooSystem.connect(any()) }
+
+        // when
+        lifecycleExtension.onDestroy()
+
+        // then
+        verify(exactly = 1) { karooSystem.disconnect() }
+        lifecycleScope.isActive shouldBe false
     }
 
     should("delegate onBonusAction to handleAction") {
