@@ -433,7 +433,7 @@ class LupinePikoExtension(
                             gateway.onTelemetryReceived(telemetry)
                             monitorBatteryAlerts(telemetry)
                             telemetryTimeoutJob?.cancel()
-                            telemetryTimeoutJob = launchTelemetryTimeout(sessionToken)
+                            telemetryTimeoutJob = launchTelemetryTimeout(sessionToken, telemetry.model)
                         }
                     }
                 }
@@ -461,8 +461,13 @@ class LupinePikoExtension(
         else -> statusPollIntervalMs
     }
 
-    private fun CoroutineScope.launchTelemetryTimeout(sessionToken: Any): Job? =
-        telemetryTimeoutMs.takeIf { it > 0L }?.let { timeoutMs ->
+    private fun telemetryTimeoutFor(model: LupineModel): Long = when (model) {
+        LupineModel.NANO_AF -> maxOf(telemetryTimeoutMs, NANO_TELEMETRY_TIMEOUT_MS)
+        else -> telemetryTimeoutMs
+    }
+
+    private fun CoroutineScope.launchTelemetryTimeout(sessionToken: Any, model: LupineModel): Job? =
+        telemetryTimeoutFor(model).takeIf { it > 0L }?.let { timeoutMs ->
             launch {
                 delay(timeoutMs.milliseconds)
                 if (activeConnectionToken === sessionToken) {
@@ -509,7 +514,8 @@ class LupinePikoExtension(
         const val ACTION_CYCLE_MODE = "action_cycle_mode"
         const val ACTION_TOGGLE_POWER = "action_toggle_power"
         const val DEFAULT_STATUS_POLL_INTERVAL_MS = 2_000L
-        const val NANO_STATUS_POLL_INTERVAL_MS = 6_000L
+        const val NANO_STATUS_POLL_INTERVAL_MS = 60_000L
+        const val NANO_TELEMETRY_TIMEOUT_MS = 150_000L
         const val DEFAULT_TELEMETRY_TIMEOUT_MS = 10_000L
 
         fun isLupineDeviceName(name: String): Boolean =
