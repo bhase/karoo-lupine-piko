@@ -22,6 +22,7 @@ import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,11 +51,14 @@ import org.happycode.karoo.lupinepiko.adapters.storage.SharedPrefsLightConfigRep
 import org.happycode.karoo.lupinepiko.application.BatteryAlertDispatcher
 import org.happycode.karoo.lupinepiko.application.CycleLightModeUseCase
 import org.happycode.karoo.lupinepiko.application.QuickDimToggleUseCase
+import org.happycode.karoo.lupinepiko.application.ReleaseHighBeamUseCase
 import org.happycode.karoo.lupinepiko.application.TogglePowerUseCase
 import org.happycode.karoo.lupinepiko.domain.BatteryAlertLevel
 import org.happycode.karoo.lupinepiko.domain.BleConnectionState
 import org.happycode.karoo.lupinepiko.domain.LightMode
 import org.happycode.karoo.lupinepiko.domain.LightState
+import org.happycode.karoo.lupinepiko.domain.LightTelemetry
+import org.happycode.karoo.lupinepiko.domain.LupineModel
 import org.happycode.karoo.lupinepiko.domain.QuickDimConfig
 import org.happycode.karoo.lupinepiko.domain.RideStatus
 
@@ -72,17 +77,19 @@ class LupinePikoExtensionTest : ShouldSpec({
         batteryAlertDispatcher: BatteryAlertDispatcher = BatteryAlertDispatcher { _, _ -> },
         isConnected: Boolean = true,
         commandSender: (suspend (ByteArray) -> Unit)? = {},
+        initialMode: LightMode = LightMode.MAX,
+        telemetry: LightTelemetry? = null,
         configRepo: SharedPrefsLightConfigRepository = SharedPrefsLightConfigRepository(),
         rideMotionProviderFactory: (Context) -> KarooRideMotionProvider = { mockk(relaxed = true) },
     ): LupinePikoExtension {
         gateway = if (commandSender != null) {
             DefaultLupineBleGateway(
-                initialState = LightState(currentMode = LightMode.MAX, isConnected = isConnected),
+                initialState = LightState(currentMode = initialMode, isConnected = isConnected, telemetry = telemetry),
                 commandSender = commandSender,
             )
         } else {
             DefaultLupineBleGateway(
-                initialState = LightState(currentMode = LightMode.MAX, isConnected = isConnected),
+                initialState = LightState(currentMode = initialMode, isConnected = isConnected, telemetry = telemetry),
             )
         }
         return LupinePikoExtension(
@@ -94,6 +101,7 @@ class LupinePikoExtensionTest : ShouldSpec({
             quickDimToggleUseCase = QuickDimToggleUseCase(gateway = gateway, configRepository = configRepo),
             cycleLightModeUseCase = CycleLightModeUseCase(gateway = gateway, configRepository = configRepo),
             togglePowerUseCase = TogglePowerUseCase(gateway = gateway, configRepository = configRepo),
+            releaseHighBeamUseCase = ReleaseHighBeamUseCase(gateway),
             statusPollIntervalMs = statusPollIntervalMs,
             telemetryTimeoutMs = telemetryTimeoutMs,
             batteryAlertDispatcher = batteryAlertDispatcher,
@@ -101,6 +109,19 @@ class LupinePikoExtensionTest : ShouldSpec({
             rideMotionProviderFactory = rideMotionProviderFactory,
         )
     }
+
+    fun nanoTelemetry(isHighBeamActive: Boolean = false) = LightTelemetry(
+        model = LupineModel.NANO_AF,
+        hardwareRevision = 0,
+        softwareRevision = 0,
+        isLampOff = false,
+        batteryVoltage = 8.8,
+        ledCurrentAmps = 0.0,
+        maxCurrentAmps = 0.0,
+        consumedAh = 0.0,
+        temperatureCelsius = 3.0,
+        isHighBeamActive = isHighBeamActive,
+    )
 
     fun setupScanningEnvironment(
         spyExtension: LupinePikoExtension
@@ -682,6 +703,104 @@ class LupinePikoExtensionTest : ShouldSpec({
         // then
         verify(exactly = 1) { karooSystem.disconnect() }
         lifecycleScope.isActive shouldBe false
+    }
+
+    should("switch a Nano AF to low beam before stopping the connection when connectDevice is cancelled") {
+        runTest(UnconfinedTestDispatcher()) {
+            // given
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns MutableStateFlow(BleConnectionState.CONNECTED)
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns MutableSharedFlow()
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                initialMode = LightMode.HIGH,
+                telemetry = nanoTelemetry(isHighBeamActive = true),
+            )
+            val emitter = mockk<Emitter<DeviceEvent>>(relaxed = true)
+            val cancelSlot = slot<() -> Unit>()
+            every { emitter.setCancellable(capture(cancelSlot)) } returns Unit
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", emitter)
+
+            // when
+            cancelSlot.captured.invoke()
+
+            // then
+            coVerifyOrder {
+                bleManager.writeCommand(LupinePacketCodec.encodeDownSideSwitch())
+                bleManager.stop()
+            }
+        }
+    }
+
+    should("stop the connection without sending commands when a Nano AF shows low beam on cancel") {
+        runTest(UnconfinedTestDispatcher()) {
+            // given
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns MutableStateFlow(BleConnectionState.CONNECTED)
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns MutableSharedFlow()
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                initialMode = LightMode.DIMMED,
+                telemetry = nanoTelemetry(),
+            )
+            val emitter = mockk<Emitter<DeviceEvent>>(relaxed = true)
+            val cancelSlot = slot<() -> Unit>()
+            every { emitter.setCancellable(capture(cancelSlot)) } returns Unit
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", emitter)
+
+            // when
+            cancelSlot.captured.invoke()
+
+            // then
+            coVerify(exactly = 0) { bleManager.writeCommand(any()) }
+            verify(exactly = 1) { bleManager.stop() }
+        }
+    }
+
+    should("switch a Nano AF to low beam before cancelling the scope when destroyed") {
+        // given
+        val lifecycleScope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        val sentPayloads = mutableListOf<List<Byte>>()
+        val lifecycleExtension = createTestExtension(
+            scope = lifecycleScope,
+            commandSender = { sentPayloads += it.toList() },
+            initialMode = LightMode.HIGH,
+            telemetry = nanoTelemetry(isHighBeamActive = true),
+        )
+
+        // when
+        lifecycleExtension.onDestroy()
+
+        // then
+        sentPayloads shouldBe listOf(LupinePacketCodec.encodeDownSideSwitch().toList())
+        lifecycleScope.isActive shouldBe false
+    }
+
+    should("switch a Nano AF to low beam when the first status after connecting shows high beam") {
+        // given
+        val lifecycleScope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
+        val sentPayloads = mutableListOf<List<Byte>>()
+        val lifecycleExtension = createTestExtension(
+            scope = lifecycleScope,
+            commandSender = { sentPayloads += it.toList() },
+            isConnected = false,
+            initialMode = LightMode.OFF,
+        )
+        lifecycleExtension.onCreate()
+
+        // when
+        gateway.onConnectionChanged(true)
+        gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = true))
+
+        // then
+        sentPayloads shouldBe listOf(LupinePacketCodec.encodeDownSideSwitch().toList())
+        lifecycleScope.cancel()
     }
 
     should("delegate onBonusAction to handleAction") {

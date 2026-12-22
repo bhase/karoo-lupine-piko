@@ -169,3 +169,12 @@ High beam is reached from any state with `[0x74, 0x12]` followed by `[0x74, 0x11
 
 - The remote link is only watched for high beam that was switched on by the remote. If the remote is removed, the lamp falls back to low beam after about 3 to 5 s.
 - High beam that was switched on over Bluetooth stays on, even after the Bluetooth connection ends. It is switched off with a short press on the main button of the remote (to low beam) or a command.
+
+### 6.4 Protection in the extension
+
+The lamp keeps high beam that came over Bluetooth, so the extension switches to low beam itself:
+
+- When the first status after connecting shows high beam, it sends low beam. This covers a reconnect after a dropout.
+- When the connection is ended on purpose (sensor removed, Karoo shut down, extension stopped) while high beam is on, it sends low beam first.
+
+If the connection breaks without notice, nothing can be sent. High beam then stays on until the next connection or until the remote switches it off.
