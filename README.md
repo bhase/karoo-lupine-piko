@@ -76,3 +76,7 @@ Once listed in Hammerhead's Extension Library (or configured via the Hammerhead 
    - Open the **Karoo Lupine Piko** companion app from the main app launcher.
    - Adjust your high-beam and dimmed presets, enabled cycle modes, battery pack capacity, and auto-dim when stopped settings.
 
+
+### Keeping Bluetooth on during a ride
+
+The Karoo switches Bluetooth off when a ride starts if no Bluetooth LE sensor is active in the ride profile, for example when all other sensors use ANT+. The lamp connection is then lost until the ride ends. Keep at least one Bluetooth LE sensor (a speed, cadence or heart rate sensor) active in the profile so that Bluetooth stays on.
