@@ -685,7 +685,7 @@ class LupinePikoExtensionTest : ShouldSpec({
         }
     }
 
-    should("keep Nano AF telemetry for two and a half minutes without a new status") {
+    should("keep Nano AF telemetry for twenty-five minutes without a new status") {
         val testDispatcher = StandardTestDispatcher()
         runTest(testDispatcher) {
             // given
@@ -713,7 +713,7 @@ class LupinePikoExtensionTest : ShouldSpec({
             connectionStateFlow.value = BleConnectionState.CONNECTED
             incomingDataFlow.emit(nanoStatusPacket)
             runCurrent()
-            advanceTimeBy(149_999L)
+            advanceTimeBy(1_499_999L)
             runCurrent()
 
             // then
@@ -933,7 +933,7 @@ class LupinePikoExtensionTest : ShouldSpec({
         }
     }
 
-    should("poll a Nano AF only once a minute") {
+    should("poll a Nano AF only every ten minutes") {
         runTest(UnconfinedTestDispatcher()) {
             // given
             val notificationsEnabledFlow = MutableSharedFlow<Unit>()
@@ -956,7 +956,7 @@ class LupinePikoExtensionTest : ShouldSpec({
             extensionWithBle.connectDevice("piko-11:22:33:44:55:66", emitter)
             notificationsEnabledFlow.emit(Unit)
             runCurrent()
-            advanceTimeBy(59_999L)
+            advanceTimeBy(599_999L)
             runCurrent()
 
             // then

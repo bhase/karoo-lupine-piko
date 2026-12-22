@@ -514,8 +514,8 @@ class LupinePikoExtension(
         const val ACTION_CYCLE_MODE = "action_cycle_mode"
         const val ACTION_TOGGLE_POWER = "action_toggle_power"
         const val DEFAULT_STATUS_POLL_INTERVAL_MS = 2_000L
-        const val NANO_STATUS_POLL_INTERVAL_MS = 60_000L
-        const val NANO_TELEMETRY_TIMEOUT_MS = 150_000L
+        const val NANO_STATUS_POLL_INTERVAL_MS = 600_000L
+        const val NANO_TELEMETRY_TIMEOUT_MS = 1_500_000L
         const val DEFAULT_TELEMETRY_TIMEOUT_MS = 10_000L
 
         fun isLupineDeviceName(name: String): Boolean =
