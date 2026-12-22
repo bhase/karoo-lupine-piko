@@ -6,6 +6,8 @@ import org.happycode.karoo.lupinepiko.adapters.ble.DefaultLupineBleGateway
 import org.happycode.karoo.lupinepiko.adapters.storage.SharedPrefsLightConfigRepository
 import org.happycode.karoo.lupinepiko.domain.LightMode
 import org.happycode.karoo.lupinepiko.domain.LightState
+import org.happycode.karoo.lupinepiko.domain.LightTelemetry
+import org.happycode.karoo.lupinepiko.domain.LupineModel
 import org.happycode.karoo.lupinepiko.domain.QuickDimConfig
 
 class LightModeControlUseCasesTest : ShouldSpec({
@@ -154,6 +156,38 @@ class LightModeControlUseCasesTest : ShouldSpec({
             afterSet.currentMode shouldBe LightMode.HIGH
             afterOff.currentMode shouldBe LightMode.OFF
             afterRestore.currentMode shouldBe LightMode.HIGH
+        }
+
+        should("switch a Nano AF on to low beam even when the previous mode was high beam") {
+            // given
+            val telemetry = LightTelemetry(
+                model = LupineModel.NANO_AF,
+                hardwareRevision = 0,
+                softwareRevision = 0,
+                isLampOff = true,
+                batteryVoltage = 8.4,
+                ledCurrentAmps = 0.0,
+                maxCurrentAmps = 0.0,
+                consumedAh = 0.0,
+                temperatureCelsius = 20.0,
+            )
+            val gateway = connectedGateway(
+                LightState(
+                    currentMode = LightMode.OFF,
+                    previousBrightMode = LightMode.MAX,
+                    telemetry = telemetry,
+                ),
+            )
+            val togglePower = TogglePowerUseCase(
+                gateway = gateway,
+                configRepository = SharedPrefsLightConfigRepository(),
+            )
+
+            // when
+            val result = togglePower().getOrThrow()
+
+            // then
+            result.currentMode shouldBe LightMode.DIMMED
         }
     }
 })

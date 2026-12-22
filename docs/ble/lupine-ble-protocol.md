@@ -137,3 +137,35 @@ Write 16 bytes to `CharacteristicConfigUUID` (wait `6000 ms` between UpSide and 
 - `byte[10..13]`: `LedId` bitmask for Level 0..3 (`1` = Main LED, `2` = Diffuse LED, etc.; on classic Peak UpSide, `0x40` is ORed)
 - `byte[14]`: Reserved (`0` on UpSide)
 - `byte[15]`: Check/trailer byte (`58` / `0x3A` on UpSide)
+
+---
+
+## 6. Lupine SL Nano AF (`HwId` high nibble `9`, e.g. `0x90`)
+
+Observed on a real SL Nano AF (Bluetooth remote, software revision string `230701`). The lamp uses the same service and characteristics as the Piko, but has no adjustable brightness: only daytime running light, low beam and high beam.
+
+### 6.1 Commands (`CharacteristicNotifyUUID`)
+
+| Bytes          | Effect                                                                                   |
+|----------------|------------------------------------------------------------------------------------------|
+| `[0x74, 0x00]` | Status poll, the lamp answers with a 16-byte notification about 1.5 s later             |
+| `[0x74, 0x11]` | Main button, short press. Off: starts automatic daytime running light. Then: daytime running light, low beam, high beam, low beam, ... |
+| `[0x74, 0x12]` | Secondary button, short press. Always low beam, also from off                           |
+| `[0x74, 0x31]` | Main button, long press. Switches the lamp off                                          |
+| `[0x74, 0x32]` | Secondary button, long press. Daytime running light without the brightness automatic     |
+
+`6D ..` direct brightness commands are not used for this model.
+High beam is reached from any state with `[0x74, 0x12]` followed by `[0x74, 0x11]`. Allow a short pause between both commands.
+
+### 6.2 Status packet
+
+- `[3]`: `0x10` lamp on, `0x90` lamp off (`FL_OFF`).
+- `[4]`: status LEDs of the remote buttons. `0x01` green on (daytime running light or low beam), `0x04` blue on (high beam), `0x00` off.
+- Daytime running light and low beam cannot be told apart reliably. `[10]` varies with brightness and temperature and overlaps between modes.
+- The brightness automatic and its automatic switch from daytime running light to low beam send no notification. Poll the lamp to see the result.
+- `[5]` stayed `0`, so the consumed capacity is not available. The battery voltage factor `0.09` is taken over from the Piko R 2019 and is not calibrated.
+
+### 6.3 Behaviour of the lamp
+
+- The remote link is only watched for high beam that was switched on by the remote. If the remote is removed, the lamp falls back to low beam after about 3 to 5 s.
+- High beam that was switched on over Bluetooth stays on, even after the Bluetooth connection ends. It is switched off with a short press on the main button of the remote (to low beam) or a command.
