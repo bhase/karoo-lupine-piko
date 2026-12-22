@@ -148,7 +148,7 @@ Observed on a real SL Nano AF (Bluetooth remote, software revision string `23070
 
 | Bytes          | Effect                                                                                   |
 |----------------|------------------------------------------------------------------------------------------|
-| `[0x74, 0x00]` | Status poll, the lamp answers with a 16-byte notification about 1.5 s later             |
+| `[0x74, 0x00]` | Status poll, the lamp answers with a 16-byte notification about 1.5 s later. The lamp flashes briefly on every poll, like on a button press |
 | `[0x74, 0x11]` | Main button, short press. Off: starts automatic daytime running light. Then: daytime running light, low beam, high beam, low beam, ... |
 | `[0x74, 0x12]` | Secondary button, short press. Always low beam, also from off                           |
 | `[0x74, 0x31]` | Main button, long press. Switches the lamp off                                          |
@@ -162,10 +162,23 @@ High beam is reached from any state with `[0x74, 0x12]` followed by `[0x74, 0x11
 - `[3]`: `0x10` lamp on, `0x90` lamp off (`FL_OFF`).
 - `[4]`: status LEDs of the remote buttons. `0x01` green on (daytime running light or low beam), `0x04` blue on (high beam), `0x00` off.
 - Daytime running light and low beam cannot be told apart reliably. `[10]` varies with brightness and temperature and overlaps between modes.
-- The brightness automatic and its automatic switch from daytime running light to low beam send no notification. Poll the lamp to see the result.
+- The brightness automatic and its automatic switch from daytime running light to low beam send no notification. Poll the lamp to see the result. The extension polls a Nano AF right after connecting and then every ten minutes, because every poll makes the lamp flash.
 - `[5]` stayed `0`, so the consumed capacity is not available. The battery voltage factor `0.09` is taken over from the Piko R 2019 and is not calibrated.
 
 ### 6.3 Behaviour of the lamp
 
 - The remote link is only watched for high beam that was switched on by the remote. If the remote is removed, the lamp falls back to low beam after about 3 to 5 s.
 - High beam that was switched on over Bluetooth stays on, even after the Bluetooth connection ends. It is switched off with a short press on the main button of the remote (to low beam) or a command.
+
+### 6.4 Protection in the extension
+
+The lamp keeps high beam that came over Bluetooth, so the extension switches to low beam itself:
+
+- When the first status after connecting shows high beam, it sends low beam. This covers a reconnect after a dropout.
+- When the connection is ended on purpose (sensor removed, extension stopped) while high beam is on, it sends low beam first.
+
+If the connection breaks without notice, nothing can be sent. High beam then stays on until the next connection or until the remote switches it off.
+
+Shutting down the Karoo cannot be covered. Android turns Bluetooth off within milliseconds of the shutdown broadcast, before an app can send anything. Switch to low beam before shutting down.
+
+After a connection that ended without a clean disconnect (Karoo shutdown, Bluetooth switched off on the phone), the lamp with firmware `230701` stops advertising and cannot be connected until its battery is plugged in again. The remote keeps working. The lamp is visible for about 15 s after power-up.
