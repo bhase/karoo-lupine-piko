@@ -175,6 +175,10 @@ High beam is reached from any state with `[0x74, 0x12]` followed by `[0x74, 0x11
 The lamp keeps high beam that came over Bluetooth, so the extension switches to low beam itself:
 
 - When the first status after connecting shows high beam, it sends low beam. This covers a reconnect after a dropout.
-- When the connection is ended on purpose (sensor removed, Karoo shut down, extension stopped) while high beam is on, it sends low beam first.
+- When the connection is ended on purpose (sensor removed, extension stopped) while high beam is on, it sends low beam first.
 
 If the connection breaks without notice, nothing can be sent. High beam then stays on until the next connection or until the remote switches it off.
+
+Shutting down the Karoo cannot be covered. Android turns Bluetooth off within milliseconds of the shutdown broadcast, before an app can send anything. Switch to low beam before shutting down.
+
+After a connection that ended without a clean disconnect (Karoo shutdown, Bluetooth switched off on the phone), the lamp with firmware `230701` stops advertising and cannot be connected until its battery is plugged in again. The remote keeps working. The lamp is visible for about 15 s after power-up.
