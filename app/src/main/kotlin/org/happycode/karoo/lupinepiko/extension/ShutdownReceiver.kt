@@ -6,6 +6,7 @@ import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import timber.log.Timber
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -18,9 +19,11 @@ class ShutdownReceiver(
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_SHUTDOWN) return
         val pendingResult = goAsync()
+        Timber.tag(TAG).i("Shutdown announced, preparing the lamp")
         scope.launch {
             try {
-                withTimeoutOrNull(timeout) { onShutdown() }
+                val finished = withTimeoutOrNull(timeout) { onShutdown() }
+                Timber.tag(TAG).i(if (finished == null) "Shutdown handler timed out" else "Shutdown handler finished")
             } finally {
                 pendingResult?.finish()
             }
@@ -28,6 +31,7 @@ class ShutdownReceiver(
     }
 
     private companion object {
+        const val TAG = "PIKO_SHUTDOWN"
         val DEFAULT_TIMEOUT: Duration = 4.seconds
     }
 }

@@ -160,6 +160,7 @@ class LupinePikoExtension(
         autoDimObserverJob = null
         highBeamGuardJob?.cancel()
         highBeamGuardJob = null
+        Timber.tag(TAG).i("Extension is being destroyed")
         unregisterShutdownReceiver()
         stopAutoDim()
         (batteryAlertDispatcher as? KarooBatteryAlertDispatcher)?.disconnect()
@@ -184,14 +185,23 @@ class LupinePikoExtension(
     }
 
     internal suspend fun prepareForShutdown() {
+        Timber.tag(SHUTDOWN_TAG).i(
+            "Before release: connected=%s mode=%s highBeamOnNanoAf=%s",
+            gateway.state.value.isConnected,
+            gateway.state.value.currentMode,
+            gateway.state.value.isHighBeamOnNanoAf,
+        )
         releaseHighBeamUseCase()
+        Timber.tag(SHUTDOWN_TAG).i("After release: mode=%s", gateway.state.value.currentMode)
         activeBleManager?.stopAndAwaitDisconnect()
+        Timber.tag(SHUTDOWN_TAG).i("Connection closed")
     }
 
     private fun releaseHighBeamThen(cleanUp: () -> Unit) {
         when {
             !gateway.state.value.isHighBeamOnNanoAf || !defaultScope.isActive -> cleanUp()
             else -> defaultScope.launch {
+                Timber.tag(TAG).i("Releasing high beam before ending the connection")
                 try {
                     withTimeoutOrNull(HIGH_BEAM_RELEASE_TIMEOUT_MS.milliseconds) { releaseHighBeamUseCase() }
                 } finally {
@@ -490,6 +500,7 @@ class LupinePikoExtension(
     companion object {
         const val EXTENSION_ID = "karoo-lupine-piko"
         private const val TAG = "PIKO_SCAN"
+        private const val SHUTDOWN_TAG = "PIKO_SHUTDOWN"
         private const val UID_PREFIX = "piko-"
         private const val DEFAULT_DISPLAY_NAME = "Lupine Piko"
         private const val HIGH_BEAM_RELEASE_TIMEOUT_MS = 1_500L
