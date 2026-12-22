@@ -8,6 +8,7 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.internal.Emitter
@@ -25,6 +26,7 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.unmockkAll
@@ -144,6 +146,8 @@ class LupinePikoExtensionTest : ShouldSpec({
     }
 
     beforeEach {
+        mockkStatic(ContextCompat::class)
+        every { ContextCompat.registerReceiver(any(), any(), any(), any()) } returns null
         extension = createTestExtension()
     }
 
@@ -801,6 +805,33 @@ class LupinePikoExtensionTest : ShouldSpec({
         // then
         sentPayloads shouldBe listOf(LupinePacketCodec.encodeDownSideSwitch().toList())
         lifecycleScope.cancel()
+    }
+
+    should("switch a Nano AF to low beam and then disconnect cleanly when the system shuts down") {
+        runTest(UnconfinedTestDispatcher()) {
+            // given
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns MutableStateFlow(BleConnectionState.CONNECTED)
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns MutableSharedFlow()
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                initialMode = LightMode.HIGH,
+                telemetry = nanoTelemetry(isHighBeamActive = true),
+            )
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", mockk(relaxed = true))
+
+            // when
+            extensionWithBle.prepareForShutdown()
+
+            // then
+            coVerifyOrder {
+                bleManager.writeCommand(LupinePacketCodec.encodeDownSideSwitch())
+                bleManager.stopAndAwaitDisconnect()
+            }
+        }
     }
 
     should("delegate onBonusAction to handleAction") {

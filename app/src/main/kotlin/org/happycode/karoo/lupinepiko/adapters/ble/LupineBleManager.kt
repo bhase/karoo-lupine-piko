@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -170,6 +171,12 @@ class LupineBleManager(
 
     fun stop() {
         connectionJob?.cancel()
+        connectionJob = null
+        cleanupSession()
+    }
+
+    suspend fun stopAndAwaitDisconnect() {
+        connectionJob?.cancelAndJoin()
         connectionJob = null
         cleanupSession()
     }
