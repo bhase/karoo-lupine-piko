@@ -48,6 +48,8 @@ import org.happycode.karoo.lupinepiko.application.QuickDimToggleUseCase
 import org.happycode.karoo.lupinepiko.application.ReleaseHighBeamUseCase
 import org.happycode.karoo.lupinepiko.application.TogglePowerUseCase
 import org.happycode.karoo.lupinepiko.domain.BleConnectionState
+import org.happycode.karoo.lupinepiko.domain.LightTelemetry
+import org.happycode.karoo.lupinepiko.domain.LupineModel
 import timber.log.Timber
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -408,8 +410,13 @@ class LupinePikoExtension(
                 }
             }
             if (statusPollIntervalMs <= 0L) break
-            delay(statusPollIntervalMs.milliseconds)
+            delay(statusPollIntervalFor(gateway.state.value.telemetry).milliseconds)
         }
+    }
+
+    private fun statusPollIntervalFor(telemetry: LightTelemetry?): Long = when (telemetry?.model) {
+        LupineModel.NANO_AF -> maxOf(statusPollIntervalMs, NANO_STATUS_POLL_INTERVAL_MS)
+        else -> statusPollIntervalMs
     }
 
     private fun CoroutineScope.launchTelemetryTimeout(sessionToken: Any): Job? =
@@ -459,6 +466,7 @@ class LupinePikoExtension(
         const val ACTION_CYCLE_MODE = "action_cycle_mode"
         const val ACTION_TOGGLE_POWER = "action_toggle_power"
         const val DEFAULT_STATUS_POLL_INTERVAL_MS = 2_000L
+        const val NANO_STATUS_POLL_INTERVAL_MS = 6_000L
         const val DEFAULT_TELEMETRY_TIMEOUT_MS = 10_000L
 
         fun isLupineDeviceName(name: String): Boolean =
