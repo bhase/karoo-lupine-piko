@@ -307,30 +307,6 @@ class LupineBleManagerTest : ShouldSpec({
         }
     }
 
-    should("wait until the peripheral is disconnected when stopping and awaiting the disconnect") {
-        runTest(UnconfinedTestDispatcher()) {
-            // given
-            val manager = LupineBleManager(
-                address = address,
-                scope = backgroundScope,
-                scanner = scanner,
-                peripheralFactory = { peripheral },
-            )
-            manager.start()
-            advertisementsFlow.emit(mockk())
-            peripheralStateFlow.value = mockk<State.Connected>()
-            coEvery { peripheral.disconnect() } returns Unit
-
-            // when
-            manager.stopAndAwaitDisconnect()
-
-            // then
-            manager.connectionState.value shouldBe BleConnectionState.DISCONNECTED
-            coVerify(exactly = 1) { peripheral.disconnect() }
-            coVerify(exactly = 1) { peripheral.close() }
-        }
-    }
-
     should("disable automatic MTU request in peripheral configuration") {
         // given
         val builder = mockk<PeripheralBuilder>(relaxed = true)

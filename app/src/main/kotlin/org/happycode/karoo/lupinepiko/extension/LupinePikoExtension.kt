@@ -8,13 +8,10 @@ import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
 import androidx.annotation.RequiresPermission
-import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.extension.DataTypeImpl
@@ -86,10 +83,6 @@ class LupinePikoExtension(
     private var autoDimObserverJob: Job? = null
     private var autoDimJob: Job? = null
     private var highBeamGuardJob: Job? = null
-    private var shutdownReceiver: ShutdownReceiver? = null
-
-    @Volatile
-    private var activeBleManager: LupineBleManager? = null
     private var rideMotionProvider: KarooRideMotionProvider? = null
 
     override val types: List<DataTypeImpl> by lazy {
@@ -152,7 +145,6 @@ class LupinePikoExtension(
         }
         startAutoDimObserver()
         highBeamGuardJob = HighBeamConnectGuard(gateway, releaseHighBeamUseCase).start(defaultScope)
-        registerShutdownReceiver()
     }
 
     override fun onDestroy() {
@@ -160,32 +152,10 @@ class LupinePikoExtension(
         autoDimObserverJob = null
         highBeamGuardJob?.cancel()
         highBeamGuardJob = null
-        unregisterShutdownReceiver()
         stopAutoDim()
         (batteryAlertDispatcher as? KarooBatteryAlertDispatcher)?.disconnect()
         releaseHighBeamThen { defaultScope.cancel() }
         super.onDestroy()
-    }
-
-    private fun registerShutdownReceiver() {
-        val receiver = ShutdownReceiver(scope = defaultScope, onShutdown = ::prepareForShutdown)
-        ContextCompat.registerReceiver(
-            this,
-            receiver,
-            IntentFilter(Intent.ACTION_SHUTDOWN),
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-        shutdownReceiver = receiver
-    }
-
-    private fun unregisterShutdownReceiver() {
-        shutdownReceiver?.let { receiver -> runCatching { unregisterReceiver(receiver) } }
-        shutdownReceiver = null
-    }
-
-    internal suspend fun prepareForShutdown() {
-        releaseHighBeamUseCase()
-        activeBleManager?.stopAndAwaitDisconnect()
     }
 
     private fun releaseHighBeamThen(cleanUp: () -> Unit) {
@@ -356,7 +326,6 @@ class LupinePikoExtension(
         activeConnectionToken = sessionToken
 
         val bleManager = bleManagerFactory(address, defaultScope)
-        activeBleManager = bleManager
         val commandSender: suspend (ByteArray) -> Unit = { payload -> bleManager.writeCommand(payload) }
         gateway.setCommandSender(commandSender)
 
@@ -374,7 +343,6 @@ class LupinePikoExtension(
                 gateway.clearCommandSender(commandSender)
                 if (activeConnectionToken === sessionToken) {
                     activeConnectionToken = null
-                    activeBleManager = null
                     gateway.onConnectionChanged(false)
                 }
             }
