@@ -6,6 +6,7 @@ import org.happycode.karoo.lupinepiko.domain.LightMode
 import org.happycode.karoo.lupinepiko.domain.LightState
 import org.happycode.karoo.lupinepiko.domain.LightTelemetry
 import org.happycode.karoo.lupinepiko.domain.LupineModel
+import kotlin.time.Duration
 
 class DefaultLupineBleGatewayTest : ShouldSpec({
 
@@ -261,4 +262,115 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
             gateway.state.value.currentMode shouldBe LightMode.MAX
         }
     }
+
+    context("DefaultLupineBleGateway with a Nano AF") {
+        should("send low beam then main button press for a bright mode") {
+            // given
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+
+            // when
+            gateway.applyMode(LightMode.HIGH)
+
+            // then
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12), listOf<Byte>(0x74, 0x11))
+            gateway.state.value.currentMode shouldBe LightMode.HIGH
+        }
+
+        should("send only the secondary button press for a dimmed mode") {
+            // given
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+
+            // when
+            gateway.applyMode(LightMode.DIMMED)
+
+            // then
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12))
+            gateway.state.value.currentMode shouldBe LightMode.DIMMED
+        }
+
+        should("send the main button off command for off") {
+            // given
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+
+            // when
+            gateway.applyMode(LightMode.OFF)
+
+            // then
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x31))
+        }
+
+        should("follow the lamp when high beam was switched on with the physical remote") {
+            // given
+            val gateway = nanoGateway {}
+
+            // when
+            gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = true))
+
+            // then
+            gateway.state.value.currentMode.isBright shouldBe true
+        }
+
+        should("follow the lamp when it falls back from high beam to low beam") {
+            // given
+            val gateway = nanoGateway {}
+            gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = true))
+
+            // when
+            gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = false))
+
+            // then
+            gateway.state.value.currentMode shouldBe LightMode.DIMMED
+        }
+
+        should("keep a chosen bright mode while the lamp keeps reporting high beam") {
+            // given
+            val gateway = nanoGateway {}
+            gateway.onTelemetryReceived(nanoTelemetry())
+            gateway.applyMode(LightMode.MAX)
+
+            // when
+            gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = true))
+
+            // then
+            gateway.state.value.currentMode shouldBe LightMode.MAX
+        }
+
+        should("report off when the lamp reports off") {
+            // given
+            val gateway = nanoGateway {}
+            gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = true))
+
+            // when
+            gateway.onTelemetryReceived(nanoTelemetry(isLampOff = true))
+
+            // then
+            gateway.state.value.currentMode shouldBe LightMode.OFF
+        }
+    }
 })
+
+private fun nanoGateway(commandSender: suspend (ByteArray) -> Unit): DefaultLupineBleGateway =
+    DefaultLupineBleGateway(
+        initialState = LightState(isConnected = true),
+        commandSender = commandSender,
+        buttonStepDelay = Duration.ZERO,
+    ).also { gateway -> gateway.onTelemetryReceived(nanoTelemetry()) }
+
+private fun nanoTelemetry(
+    isLampOff: Boolean = false,
+    isHighBeamActive: Boolean = false,
+): LightTelemetry = LightTelemetry(
+    model = LupineModel.NANO_AF,
+    hardwareRevision = 0,
+    softwareRevision = 0,
+    isLampOff = isLampOff,
+    batteryVoltage = 8.8,
+    ledCurrentAmps = 0.0,
+    maxCurrentAmps = 0.0,
+    consumedAh = 0.0,
+    temperatureCelsius = 3.0,
+    isHighBeamActive = isHighBeamActive,
+)
