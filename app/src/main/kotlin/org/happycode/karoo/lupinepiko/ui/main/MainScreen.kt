@@ -182,17 +182,29 @@ private fun CockpitHeader(
         ),
         style = MaterialTheme.typography.bodyMedium,
     )
+    val header = CockpitHeaderModel.from(lightState)
+    Text(
+        text = stringResource(R.string.header_lamp_format, stringResource(header.lamp.nameResId())),
+        style = MaterialTheme.typography.bodyMedium,
+    )
     lightState.telemetry?.let { telemetry ->
-        Text(
-            text = stringResource(
-                R.string.telemetry_format,
-                telemetry.batteryVoltage,
-                telemetry.remainingBatteryPercent(batteryCapacity),
-                telemetry.ledCurrentAmps,
-                telemetry.temperatureCelsius,
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
+        when (header.telemetry) {
+            CockpitTelemetry.NONE -> Unit
+            CockpitTelemetry.VOLTAGE_ONLY -> Text(
+                text = stringResource(R.string.telemetry_voltage_format, telemetry.batteryVoltage),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            CockpitTelemetry.FULL -> Text(
+                text = stringResource(
+                    R.string.telemetry_format,
+                    telemetry.batteryVoltage,
+                    telemetry.remainingBatteryPercent(batteryCapacity),
+                    telemetry.ledCurrentAmps,
+                    telemetry.temperatureCelsius,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 
@@ -534,4 +546,11 @@ fun AutoDimDelay.labelResId(): Int = when (this) {
     AutoDimDelay.SECONDS_10 -> R.string.auto_dim_delay_10s
     AutoDimDelay.SECONDS_15 -> R.string.auto_dim_delay_15s
     AutoDimDelay.SECONDS_30 -> R.string.auto_dim_delay_30s
+}
+
+private fun CockpitLamp.nameResId(): Int = when (this) {
+    CockpitLamp.NONE -> R.string.lamp_name_none
+    CockpitLamp.PIKO -> R.string.lamp_name_piko
+    CockpitLamp.NANO_AF -> R.string.lamp_name_nano_af
+    CockpitLamp.OTHER -> R.string.lamp_name_other
 }

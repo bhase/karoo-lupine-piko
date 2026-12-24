@@ -16,6 +16,12 @@
     <string name="mode_high">Hoch (12W)</string>
     <string name="mode_max">Maximal (20W)</string>
     <string name="telemetry_format">Akku: %1$.2f V (%2$d%%) • Strom: %3$.2f A • Temp: %4$.0f °C</string>
+    <string name="header_lamp_format">Lampe: %1$s</string>
+    <string name="lamp_name_none">---</string>
+    <string name="lamp_name_piko">Lupine Piko</string>
+    <string name="lamp_name_nano_af">Lupine SL Nano AF</string>
+    <string name="lamp_name_other">Lupine</string>
+    <string name="telemetry_voltage_format">Akku: %1$.2f V</string>
     <string name="section_pairing">Lampenkopplung</string>
     <string name="paired_lamp_format">In Karoo gekoppelt: %1$s</string>
     <string name="no_lamp_paired">Keine Lupine-Lampe in Karoo gekoppelt</string>
