@@ -60,6 +60,7 @@ object LupinePacketCodec {
 
     private fun encodeNanoMode(mode: LightMode): List<ByteArray> = when {
         mode == LightMode.OFF -> listOf(encodeUpSideSwitchOff())
+        mode == LightMode.LOW -> listOf(encodeDownSideSwitchOff())
         mode.isBright -> listOf(encodeDownSideSwitch(), encodeUpSideSwitch())
         else -> listOf(encodeDownSideSwitch())
     }

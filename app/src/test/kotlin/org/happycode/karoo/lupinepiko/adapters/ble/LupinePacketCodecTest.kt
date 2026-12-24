@@ -85,14 +85,22 @@ class LupinePacketCodecTest : ShouldSpec({
             payloads.map { it.toList() } shouldBe listOf(listOf<Byte>(0x74, 0x31))
         }
 
-        should("encode every dimmed mode as the secondary button low beam command") {
+        should("encode the dimmed modes as the secondary button low beam command") {
             // when
-            val payloads = listOf(LightMode.DIMMED, LightMode.DIFFUSE, LightMode.LOW).map { mode ->
+            val payloads = listOf(LightMode.DIMMED, LightMode.DIFFUSE).map { mode ->
                 LupinePacketCodec.encodeMode(mode = mode, model = LupineModel.NANO_AF).map { it.toList() }
             }
 
             // then
-            payloads shouldBe List(3) { listOf(listOf<Byte>(0x74, 0x12)) }
+            payloads shouldBe List(2) { listOf(listOf<Byte>(0x74, 0x12)) }
+        }
+
+        should("encode low as the secondary button long press for the permanent daytime running light") {
+            // when
+            val payloads = LupinePacketCodec.encodeMode(mode = LightMode.LOW, model = LupineModel.NANO_AF)
+
+            // then
+            payloads.map { it.toList() } shouldBe listOf(listOf<Byte>(0x74, 0x32))
         }
 
         should("encode every bright mode as low beam followed by the main button press") {

@@ -9,6 +9,7 @@
     <string name="action_power_toggle">Ein / Aus</string>
     <string name="section_modes">Leuchtstufen</string>
     <string name="nano_control_off">Aus</string>
+    <string name="nano_control_daytime_running_light">Tagfahrlicht</string>
     <string name="nano_control_low_beam">Abblendlicht</string>
     <string name="nano_control_high_beam">Fernlicht</string>
     <string name="mode_off">Aus (0W)</string>

@@ -271,7 +271,7 @@ private fun QuickControlSection(
 
 @Composable
 private fun NanoControlSection(
-    selected: NanoControl,
+    selected: NanoControl?,
     onSelect: (NanoControl) -> Unit,
 ) {
     NanoControl.entries.forEach { control ->
@@ -301,6 +301,7 @@ private fun NanoControlSection(
 @StringRes
 private fun NanoControl.labelResId(): Int = when (this) {
     NanoControl.OFF -> R.string.nano_control_off
+    NanoControl.DAYTIME_RUNNING_LIGHT -> R.string.nano_control_daytime_running_light
     NanoControl.LOW_BEAM -> R.string.nano_control_low_beam
     NanoControl.HIGH_BEAM -> R.string.nano_control_high_beam
 }
