@@ -21,6 +21,8 @@ class LupineTilePresentationTest : ShouldSpec({
         temperatureCelsius = 24.0,
     )
 
+    fun nanoTelemetry() = telemetryWithVoltage(7.4).copy(model = LupineModel.NANO_AF)
+
     should("resolve compact wide and tall tile layouts from Karoo grid size") {
         LupineTilePresentation.resolveLayoutSize(30 to 15) shouldBe TileLayoutSize.COMPACT_1X1
         LupineTilePresentation.resolveLayoutSize(60 to 15) shouldBe TileLayoutSize.WIDE_2X1
@@ -115,4 +117,43 @@ class LupineTilePresentationTest : ShouldSpec({
         offModel.header.beamStatus shouldBe TileBeamStatus.OFF
         offModel.segments.any { it.isFilled } shouldBe false
     }
+
+    should("show a Nano AF in high beam without a wattage") {
+        // given
+        val state = LightState(currentMode = LightMode.MAX, isConnected = true, telemetry = nanoTelemetry())
+
+        // when
+        val model = LupineControlTileModel.from(state = state, gridSize = 60 to 15)
+
+        // then
+        model.header.modeLabel shouldBe "HIGH"
+        model.header.wattsLabel shouldBe ""
+        model.header.modeWithWattsLabel shouldBe "HIGH"
+        model.header.beamStatus shouldBe TileBeamStatus.HIGH_BEAM
+    }
+
+    should("show a Nano AF in low beam without a wattage") {
+        // given
+        val state = LightState(currentMode = LightMode.DIMMED, isConnected = true, telemetry = nanoTelemetry())
+
+        // when
+        val model = LupineControlTileModel.from(state = state, gridSize = 60 to 15)
+
+        // then
+        model.header.modeWithWattsLabel shouldBe "LOW"
+        model.header.beamStatus shouldBe TileBeamStatus.LOW_BEAM
+    }
+
+    should("show a Nano AF that is switched off") {
+        // given
+        val state = LightState(currentMode = LightMode.OFF, isConnected = true, telemetry = nanoTelemetry())
+
+        // when
+        val model = LupineControlTileModel.from(state = state, gridSize = 60 to 15)
+
+        // then
+        model.header.modeWithWattsLabel shouldBe "OFF"
+        model.header.beamStatus shouldBe TileBeamStatus.OFF
+    }
+
 })

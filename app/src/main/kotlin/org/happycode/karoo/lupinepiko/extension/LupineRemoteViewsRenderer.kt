@@ -46,6 +46,7 @@ internal object RemoteViewsBindingSupport {
         TileBeamStatus.DISCONNECTED -> R.string.tile_status_disconnected
         TileBeamStatus.OFF -> R.string.tile_status_off
         TileBeamStatus.HIGH_BEAM -> R.string.tile_status_high_beam
+        TileBeamStatus.LOW_BEAM -> R.string.tile_status_low_beam
         TileBeamStatus.DIMMED -> R.string.tile_status_dimmed
         TileBeamStatus.ACTIVE -> R.string.tile_status_active
     }
@@ -55,6 +56,7 @@ internal object RemoteViewsBindingSupport {
         TileBeamStatus.OFF,
         -> R.color.karoo_text_secondary
         TileBeamStatus.HIGH_BEAM -> R.color.karoo_status_warn
+        TileBeamStatus.LOW_BEAM,
         TileBeamStatus.DIMMED,
         TileBeamStatus.ACTIVE,
         -> R.color.karoo_status_ok

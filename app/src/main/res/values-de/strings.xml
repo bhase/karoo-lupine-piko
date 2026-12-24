@@ -41,6 +41,7 @@
     <string name="data_type_brightness_bar_name">Lupine Helligkeitsleiste</string>
     <string name="data_type_brightness_bar_description">Interaktive Helligkeitsleiste und +/- Stufensteuerung</string>
     <string name="tile_status_high_beam">FERNLICHT</string>
+    <string name="tile_status_low_beam">ABBLENDLICHT</string>
     <string name="tile_status_dimmed">ABGEBLENDET</string>
     <string name="tile_status_active">EIN</string>
     <string name="tile_status_off">AUS</string>

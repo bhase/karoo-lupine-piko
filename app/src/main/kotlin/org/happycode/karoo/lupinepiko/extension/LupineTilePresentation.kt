@@ -23,6 +23,7 @@ enum class TileBeamStatus {
     DISCONNECTED,
     OFF,
     HIGH_BEAM,
+    LOW_BEAM,
     DIMMED,
     ACTIVE,
 }
@@ -129,15 +130,16 @@ object LupineTilePresentation {
 
     fun buildHeader(state: LightState, gridSize: Pair<Int, Int>): LupineTileHeader {
         val mode = state.currentMode
-        val shortMode = formatShortMode(mode)
-        val watts = formatWatts(mode.watts)
+        val isNano = state.telemetry?.model == LupineModel.NANO_AF
+        val shortMode = if (isNano) formatNanoMode(mode) else formatShortMode(mode)
+        val watts = if (isNano) "" else formatWatts(mode.watts)
         val voltage = state.telemetry?.batteryVoltage
 
         return LupineTileHeader(
             layoutSize = resolveLayoutSize(gridSize),
             modeLabel = shortMode,
             wattsLabel = watts,
-            modeWithWattsLabel = "$shortMode $watts",
+            modeWithWattsLabel = if (isNano) shortMode else "$shortMode $watts",
             isConnected = state.isConnected,
             beamStatus = resolveBeamStatus(state),
             batteryVoltageLabel = voltage?.let { String.format(Locale.US, "%.1fV", it) },
@@ -155,6 +157,12 @@ object LupineTilePresentation {
         LightMode.MAX -> "MAX"
     }
 
+    private fun formatNanoMode(mode: LightMode): String = when {
+        mode == LightMode.OFF -> "OFF"
+        mode.isBright -> "HIGH"
+        else -> "LOW"
+    }
+
     fun formatWatts(watts: Double): String =
         if (watts % 1.0 == 0.0) {
             String.format(Locale.US, "%.0fW", watts)
@@ -166,6 +174,7 @@ object LupineTilePresentation {
         !state.isConnected -> TileBeamStatus.DISCONNECTED
         state.currentMode == LightMode.OFF -> TileBeamStatus.OFF
         state.currentMode.isBright -> TileBeamStatus.HIGH_BEAM
+        state.telemetry?.model == LupineModel.NANO_AF -> TileBeamStatus.LOW_BEAM
         state.isDimmedForOncoming -> TileBeamStatus.DIMMED
         else -> TileBeamStatus.ACTIVE
     }

@@ -41,6 +41,7 @@
     <string name="data_type_brightness_bar_name">Lupine Brightness Bar</string>
     <string name="data_type_brightness_bar_description">Interactive brightness bar and +/- step control</string>
     <string name="tile_status_high_beam">HIGH BEAM</string>
+    <string name="tile_status_low_beam">LOW BEAM</string>
     <string name="tile_status_dimmed">DIMMED</string>
     <string name="tile_status_active">ON</string>
     <string name="tile_status_off">OFF</string>
