@@ -38,6 +38,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -139,29 +140,40 @@ fun MainScreenContent(
                 batteryCapacity = config.batteryCapacity,
             )
 
-            QuickControlSection(
-                isCurrentlyBright = lightState.currentMode.isBright,
-                onQuickDimToggle,
-                onCycleMode,
-                onTogglePower,
-            )
+            val isNano = CockpitHeaderModel.from(lightState).lamp == CockpitLamp.NANO_AF
+
+            if (isNano) {
+                NanoControlSection(
+                    selected = NanoControl.selectedFor(lightState),
+                    onSelect = { onSelectMode(it.mode) },
+                )
+            } else {
+                QuickControlSection(
+                    isCurrentlyBright = lightState.currentMode.isBright,
+                    onQuickDimToggle,
+                    onCycleMode,
+                    onTogglePower,
+                )
+            }
 
             PairingCard(pairedAddress)
 
-            PresetSettingsCard(
-                config,
-                onSelectHighBeamPreset,
-                onSelectDimmedPreset,
-                onToggleCycleMode,
-                onSelectBatteryCapacity,
-                onAutoDimEnabledChanged,
-                onSelectAutoDimDelay,
-            )
+            if (!isNano) {
+                PresetSettingsCard(
+                    config,
+                    onSelectHighBeamPreset,
+                    onSelectDimmedPreset,
+                    onToggleCycleMode,
+                    onSelectBatteryCapacity,
+                    onAutoDimEnabledChanged,
+                    onSelectAutoDimDelay,
+                )
 
-            ModeSelectionSection(
-                currentMode = lightState.currentMode,
-                onSelectMode,
-            )
+                ModeSelectionSection(
+                    currentMode = lightState.currentMode,
+                    onSelectMode,
+                )
+            }
         }
     }
 }
@@ -256,6 +268,44 @@ private fun QuickControlSection(
         }
     }
 }
+
+@Composable
+private fun NanoControlSection(
+    selected: NanoControl,
+    onSelect: (NanoControl) -> Unit,
+) {
+    NanoControl.entries.forEach { control ->
+        val isSelected = control == selected
+        Button(
+            onClick = { onSelect(control) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = when {
+                    !isSelected -> MaterialTheme.colorScheme.surfaceVariant
+                    control == NanoControl.HIGH_BEAM -> HIGH_BEAM_BLUE
+                    else -> MaterialTheme.colorScheme.primary
+                },
+                contentColor = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
+        ) {
+            Text(
+                text = stringResource(control.labelResId()),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+    }
+}
+
+@StringRes
+private fun NanoControl.labelResId(): Int = when (this) {
+    NanoControl.OFF -> R.string.nano_control_off
+    NanoControl.LOW_BEAM -> R.string.nano_control_low_beam
+    NanoControl.HIGH_BEAM -> R.string.nano_control_high_beam
+}
+
+private val HIGH_BEAM_BLUE = Color(0xFF1E88E5)
 
 @Composable
 private fun ModeSelectionSection(
