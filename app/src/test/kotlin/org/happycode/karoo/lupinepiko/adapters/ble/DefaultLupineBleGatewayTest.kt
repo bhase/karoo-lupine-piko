@@ -2,12 +2,19 @@ package org.happycode.karoo.lupinepiko.adapters.ble
 
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.happycode.karoo.lupinepiko.domain.LightMode
 import org.happycode.karoo.lupinepiko.domain.LightState
 import org.happycode.karoo.lupinepiko.domain.LightTelemetry
 import org.happycode.karoo.lupinepiko.domain.LupineModel
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DefaultLupineBleGatewayTest : ShouldSpec({
 
     context("DefaultLupineBleGateway") {
@@ -302,6 +309,33 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
             sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x31))
         }
 
+        should("finish the high beam button sequence before sending off when both are requested at once") {
+            runTest {
+                // given
+                val lowBeamPress = listOf<Byte>(0x74, 0x12)
+                val mainButtonPress = listOf<Byte>(0x74, 0x11)
+                val offPress = listOf<Byte>(0x74, 0x31)
+                val sentPayloads = mutableListOf<List<Byte>>()
+                val gateway = nanoGateway(buttonStepDelay = 500.milliseconds) { sentPayloads.add(it.toList()) }
+
+                // when
+                launch { gateway.applyMode(LightMode.HIGH) }
+                runCurrent()
+                launch { gateway.applyMode(LightMode.OFF) }
+                runCurrent()
+
+                // then
+                sentPayloads shouldBe listOf(lowBeamPress)
+
+                // when
+                advanceUntilIdle()
+
+                // then
+                sentPayloads shouldBe listOf(lowBeamPress, mainButtonPress, offPress)
+                gateway.state.value.currentMode shouldBe LightMode.OFF
+            }
+        }
+
         should("follow the lamp when high beam was switched on with the physical remote") {
             // given
             val gateway = nanoGateway {}
@@ -352,11 +386,14 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
     }
 })
 
-private fun nanoGateway(commandSender: suspend (ByteArray) -> Unit): DefaultLupineBleGateway =
+private fun nanoGateway(
+    buttonStepDelay: Duration = Duration.ZERO,
+    commandSender: suspend (ByteArray) -> Unit,
+): DefaultLupineBleGateway =
     DefaultLupineBleGateway(
         initialState = LightState(isConnected = true),
         commandSender = commandSender,
-        buttonStepDelay = Duration.ZERO,
+        buttonStepDelay = buttonStepDelay,
     ).also { gateway -> gateway.onTelemetryReceived(nanoTelemetry()) }
 
 private fun nanoTelemetry(
