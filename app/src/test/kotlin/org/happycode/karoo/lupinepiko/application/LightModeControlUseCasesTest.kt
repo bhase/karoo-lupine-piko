@@ -103,6 +103,23 @@ class LightModeControlUseCasesTest : ShouldSpec({
             // then
             result.currentMode shouldBe LightMode.MEDIUM
         }
+
+        should("turn a Nano AF on to low beam instead of the high beam preset when toggling from OFF") {
+            // given
+            val gateway = connectedGateway(
+                LightState(currentMode = LightMode.OFF, telemetry = nanoAfTelemetry()),
+            )
+            val configRepo = SharedPrefsLightConfigRepository(
+                initialConfig = QuickDimConfig(highBeamMode = LightMode.MAX),
+            )
+            val quickDimToggle = QuickDimToggleUseCase(gateway = gateway, configRepository = configRepo)
+
+            // when
+            val result = quickDimToggle().getOrThrow()
+
+            // then
+            result.currentMode shouldBe LightMode.DIMMED
+        }
     }
 
     context("CycleLightModeUseCase") {
@@ -191,3 +208,15 @@ class LightModeControlUseCasesTest : ShouldSpec({
         }
     }
 })
+
+private fun nanoAfTelemetry() = LightTelemetry(
+    model = LupineModel.NANO_AF,
+    hardwareRevision = 0,
+    softwareRevision = 0,
+    isLampOff = false,
+    batteryVoltage = 8.4,
+    ledCurrentAmps = 0.0,
+    maxCurrentAmps = 0.0,
+    consumedAh = 0.0,
+    temperatureCelsius = 20.0,
+)
