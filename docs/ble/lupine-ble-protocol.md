@@ -142,6 +142,8 @@ Write 16 bytes to `CharacteristicConfigUUID` (wait `6000 ms` between UpSide and 
 
 ## 6. Lupine SL Nano AF (`HwId` high nibble `9`, e.g. `0x90`)
 
+This section describes the older generation of the Nano AF (Bluetooth 4.x, 1200 lm, firmware `230701`, tested only on that lamp). The newer generation with Bluetooth 5.2 has not been looked at and may behave differently.
+
 Observed on a real SL Nano AF (Bluetooth remote, software revision string `230701`). The lamp uses the same service and characteristics as the Piko, but has no adjustable brightness: only daytime running light, low beam and high beam.
 
 ### 6.1 Commands (`CharacteristicNotifyUUID`)

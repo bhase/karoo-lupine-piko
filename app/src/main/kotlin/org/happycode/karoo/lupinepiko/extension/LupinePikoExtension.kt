@@ -76,6 +76,8 @@ class LupinePikoExtension(
     private val rideMotionProviderFactory: (Context) -> KarooRideMotionProvider = { context ->
         KarooRideMotionProvider(KarooSystemService(context))
     },
+    private val karooSystemFactory: (Context) -> KarooSystemService = ::KarooSystemService,
+    private val leaseIdGenerator: () -> String = { UUID.randomUUID().toString() },
 ) : KarooExtension(extension = EXTENSION_ID, version = BuildConfig.VERSION_NAME) {
 
     @Volatile
@@ -202,6 +204,16 @@ class LupinePikoExtension(
         rideMotionProvider?.stop()
     }
 
+    private fun acquireBluetoothLease(scopeKey: String): Pair<KarooSystemService, KarooBluetoothLease> {
+        val karooSystem = karooSystemFactory(applicationContext ?: this)
+        val lease = KarooBluetoothLease(
+            karooSystem = karooSystem,
+            resourceId = "$extension:$scopeKey:${leaseIdGenerator()}",
+        )
+        lease.acquire()
+        return karooSystem to lease
+    }
+
     @RequiresPermission(allOf = [Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT])
     override fun startScan(emitter: Emitter<Device>) {
         Timber.tag(TAG).d("startScan() called")
@@ -220,6 +232,8 @@ class LupinePikoExtension(
             emitter.setCancellable { job.cancel() }
             return
         }
+
+        val (scanKarooSystem, bluetoothLease) = acquireBluetoothLease("scan")
 
         val callback = object : ScanCallback() {
             @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
@@ -310,6 +324,8 @@ class LupinePikoExtension(
             if (canStop) {
                 stopActiveScan()
             }
+            bluetoothLease.release()
+            scanKarooSystem.disconnect()
         }
     }
 
@@ -321,6 +337,8 @@ class LupinePikoExtension(
             emitter.setCancellable {}
             return
         }
+
+        val (connectionKarooSystem, bluetoothLease) = acquireBluetoothLease(uid)
 
         val sessionToken = Any()
         activeConnectionToken = sessionToken
@@ -340,6 +358,8 @@ class LupinePikoExtension(
             flowCollectionJob.cancel()
             releaseHighBeamThen {
                 bleManager.stop()
+                bluetoothLease.release()
+                connectionKarooSystem.disconnect()
                 gateway.clearCommandSender(commandSender)
                 if (activeConnectionToken === sessionToken) {
                     activeConnectionToken = null
