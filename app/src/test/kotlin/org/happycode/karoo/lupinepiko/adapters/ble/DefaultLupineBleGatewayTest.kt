@@ -4,6 +4,7 @@ import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -271,10 +272,11 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
     }
 
     context("DefaultLupineBleGateway with a Nano AF") {
-        should("send low beam then main button press for a bright mode") {
+        should("send low beam then main button press for a bright mode when the lamp is off") {
             // given
             val sentPayloads = mutableListOf<List<Byte>>()
             val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+            gateway.onTelemetryReceived(nanoTelemetry(isLampOff = true))
 
             // when
             gateway.applyMode(LightMode.HIGH)
@@ -317,6 +319,7 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
                 val offPress = listOf<Byte>(0x74, 0x31)
                 val sentPayloads = mutableListOf<List<Byte>>()
                 val gateway = nanoGateway(buttonStepDelay = 500.milliseconds) { sentPayloads.add(it.toList()) }
+                gateway.onTelemetryReceived(nanoTelemetry(isLampOff = true))
 
                 // when
                 launch { gateway.applyMode(LightMode.HIGH) }
@@ -382,6 +385,91 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
 
             // then
             gateway.state.value.currentMode shouldBe LightMode.OFF
+        }
+
+        should("press only the main button for high beam when the app has switched to low beam before") {
+            // given
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+            gateway.applyMode(LightMode.DIMMED)
+            sentPayloads.clear()
+
+            // when
+            gateway.applyMode(LightMode.HIGH)
+
+            // then
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x11))
+            gateway.state.value.currentMode shouldBe LightMode.HIGH
+        }
+
+        should("press only the main button for high beam when the remote has switched back to low beam") {
+            // given
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+            gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = true))
+            gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = false))
+
+            // when
+            gateway.applyMode(LightMode.HIGH)
+
+            // then
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x11))
+        }
+
+        should("press only the main button for high beam when the lamp was switched on with the remote") {
+            // given
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+            gateway.applyMode(LightMode.DIMMED)
+            gateway.onTelemetryReceived(nanoTelemetry(isLampOff = true))
+            gateway.onTelemetryReceived(nanoTelemetry())
+
+            // when
+            sentPayloads.clear()
+            gateway.applyMode(LightMode.HIGH)
+
+            // then
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x11))
+        }
+
+        should("send the full sequence when high beam is already on so the lamp does not fall back to low beam") {
+            // given
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+            gateway.onTelemetryReceived(nanoTelemetry(isHighBeamActive = true))
+
+            // when
+            gateway.applyMode(LightMode.HIGH)
+
+            // then
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12), listOf<Byte>(0x74, 0x11))
+        }
+
+        should("wait 150 milliseconds between the two buttons of the high beam sequence by default") {
+            runTest {
+                // given
+                val sentPayloads = mutableListOf<List<Byte>>()
+                val gateway = DefaultLupineBleGateway(
+                    initialState = LightState(isConnected = true),
+                    commandSender = { sentPayloads.add(it.toList()) },
+                ).also { it.onTelemetryReceived(nanoTelemetry(isLampOff = true)) }
+
+                // when
+                launch { gateway.applyMode(LightMode.HIGH) }
+                runCurrent()
+                advanceTimeBy(149.milliseconds)
+                runCurrent()
+
+                // then
+                sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12))
+
+                // when
+                advanceTimeBy(1.milliseconds)
+                runCurrent()
+
+                // then
+                sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12), listOf<Byte>(0x74, 0x11))
+            }
         }
     }
 })

@@ -38,11 +38,17 @@ class DefaultLupineBleGateway(
 
     override suspend fun applyMode(mode: LightMode): Result<LightState> = sendGuarded { sender ->
         val currentTelemetry = _state.value.telemetry
-        val payloads = LupinePacketCodec.encodeMode(
-            mode = mode,
-            softwareRevision = currentTelemetry?.softwareRevision ?: 0,
-            model = currentTelemetry?.model ?: LupineModel.PIKO_R_2019,
-        )
+        val model = currentTelemetry?.model ?: LupineModel.PIKO_R_2019
+        val currentMode = _state.value.currentMode
+        val payloads = if (model == LupineModel.NANO_AF && mode.isBright && currentMode != LightMode.OFF && !currentMode.isBright) {
+            listOf(LupinePacketCodec.encodeUpSideSwitch())
+        } else {
+            LupinePacketCodec.encodeMode(
+                mode = mode,
+                softwareRevision = currentTelemetry?.softwareRevision ?: 0,
+                model = model,
+            )
+        }
         modeCommandMutex.withLock {
             payloads.forEachIndexed { index, payload ->
                 if (index > 0) delay(buttonStepDelay)
@@ -128,6 +134,6 @@ class DefaultLupineBleGateway(
     }
 
     private companion object {
-        val DEFAULT_BUTTON_STEP_DELAY: Duration = 500.milliseconds
+        val DEFAULT_BUTTON_STEP_DELAY: Duration = 150.milliseconds
     }
 }
