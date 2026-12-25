@@ -432,7 +432,7 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
             sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x11))
         }
 
-        should("send the full sequence when high beam is already on so the lamp does not fall back to low beam") {
+        should("send nothing for high beam when the lamp already reports high beam") {
             // given
             val sentPayloads = mutableListOf<List<Byte>>()
             val gateway = nanoGateway { sentPayloads.add(it.toList()) }
@@ -442,7 +442,8 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
             gateway.applyMode(LightMode.HIGH)
 
             // then
-            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12), listOf<Byte>(0x74, 0x11))
+            sentPayloads shouldBe emptyList()
+            gateway.state.value.currentMode shouldBe LightMode.HIGH
         }
 
         should("wait 150 milliseconds between the two buttons of the high beam sequence by default") {

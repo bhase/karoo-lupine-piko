@@ -40,7 +40,9 @@ class DefaultLupineBleGateway(
         val currentTelemetry = _state.value.telemetry
         val model = currentTelemetry?.model ?: LupineModel.PIKO_R_2019
         val currentMode = _state.value.currentMode
-        val payloads = if (model == LupineModel.NANO_AF && mode.isBright && currentMode != LightMode.OFF && !currentMode.isBright) {
+        val payloads = if (model == LupineModel.NANO_AF && mode.isBright && currentMode.isBright) {
+            emptyList()
+        } else if (model == LupineModel.NANO_AF && mode.isBright && currentMode != LightMode.OFF) {
             listOf(LupinePacketCodec.encodeUpSideSwitch())
         } else {
             LupinePacketCodec.encodeMode(
