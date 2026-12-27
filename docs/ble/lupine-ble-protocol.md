@@ -169,8 +169,8 @@ High beam is reached from any state with `[0x74, 0x12]` followed by `[0x74, 0x11
 
 ### 6.3 Behaviour of the lamp
 
-- The remote link is only watched for high beam that was switched on by the remote. If the remote is removed, the lamp falls back to low beam after about 3 to 5 s.
-- High beam that was switched on over Bluetooth stays on, even after the Bluetooth connection ends. It is switched off with a short press on the main button of the remote (to low beam) or a command.
+- The lamp connects to the remote after a button press, but not always on the first one. It then keeps the connection open. If this connection is lost while high beam is on, the lamp falls back to low beam after about 3 to 5 s. This also covers high beam that was switched on over Bluetooth.
+- Without a connection to the remote, high beam that was switched on over Bluetooth stays on, even after the Bluetooth connection ends. It is switched off with a short press on the main button of the remote (to low beam) or a command.
 
 ### 6.4 Protection in the extension
 
