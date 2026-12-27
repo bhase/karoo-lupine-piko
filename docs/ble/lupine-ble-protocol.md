@@ -183,4 +183,4 @@ If the connection breaks without notice, nothing can be sent. High beam then sta
 
 Shutting down the Karoo cannot be covered. Android turns Bluetooth off within milliseconds of the shutdown broadcast, before an app can send anything. Switch to low beam before shutting down.
 
-After a connection that ended without a clean disconnect (Karoo shutdown, Bluetooth switched off on the phone), the lamp with firmware `230701` stops advertising and cannot be connected until its battery is plugged in again. The remote keeps working. The lamp is visible for about 15 s after power-up.
+The lamp with firmware `230701` can only be connected in two situations: for about one minute after its battery is plugged in, and after it is switched off with a long press on the main button of the remote. It stops advertising as soon as a device connects. While the lamp is on, it does not start again after the connection ends, no matter how it ended. The remote keeps working.

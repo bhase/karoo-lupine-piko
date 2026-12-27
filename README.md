@@ -74,6 +74,7 @@ Once listed in Hammerhead's Extension Library (or configured via the Hammerhead 
    - Turn on your Lupine Piko lamp so Bluetooth is active.
    - On the Karoo, open **Settings** > **Sensors** > **Add Sensor**.
    - Select your Lupine lamp.
+   - **Lupine SL Nano AF:** If the Karoo loses the lamp, stop and switch the lamp off with a long press on the main button of the remote. Then start the sensor scan on the Karoo right away. Switch the lamp on again once it is connected.
 2. **Add Data Fields**:
    - Open your preferred Karoo Ride Profile.
    - Edit the screen layout and add Lupine fields such as `Lupine Light Control`, `Lupine Brightness Bar`, or battery and power telemetry fields.
