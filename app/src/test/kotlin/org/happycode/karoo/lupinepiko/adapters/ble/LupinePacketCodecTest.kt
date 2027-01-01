@@ -208,11 +208,25 @@ class LupinePacketCodecTest : ShouldSpec({
             highBeam?.model shouldBe LupineModel.NANO_AF
             highBeam?.isLampOff shouldBe false
             highBeam?.isHighBeamActive shouldBe true
-            highBeam?.batteryVoltage?.shouldBe(8.82 plusOrMinus 0.01)
+            highBeam?.batteryVoltage?.shouldBe(8.04 plusOrMinus 0.01)
             lowBeam?.isLampOff shouldBe false
             lowBeam?.isHighBeamActive shouldBe false
             off?.isLampOff shouldBe true
             off?.isHighBeamActive shouldBe false
+        }
+
+        should("decode the Nano AF battery voltage with its measured factor") {
+            // given
+            val packet = byteArrayOf(
+                0x74, 0x90.toByte(), 0x00, 0x10, 0x01, 0x00, 0x00, 89,
+                0x00, 0xA2.toByte(), 0x02, 0x08, 0x00, 0x00, 0x00, 0x00,
+            )
+
+            // when
+            val telemetry = LupinePacketCodec.decodeStatus(packet)
+
+            // then
+            telemetry?.batteryVoltage?.shouldBe(7.29 plusOrMinus 0.02)
         }
 
         should("not report high beam for other models that light the blue LED flag") {

@@ -31,6 +31,7 @@ object LupinePacketCodec {
 
     private const val RESOLUTION_AH = 0.013
     private const val RESOLUTION_U_PIKO_R_2019 = 0.09
+    private const val RESOLUTION_U_NANO_AF = 0.082
     private const val RESOLUTION_U_CLASSIC = 0.059
     private const val RESOLUTION_I_DIVISOR = 232.0
     private const val RESOLUTION_I_BASE = 3.0
@@ -125,9 +126,8 @@ object LupinePacketCodec {
             val mKeyI = packet[13].toInt() and 0xFF
 
             val voltageFactor = when (model) {
-                LupineModel.PIKO_R_2019,
-                LupineModel.NANO_AF,
-                -> RESOLUTION_U_PIKO_R_2019
+                LupineModel.PIKO_R_2019 -> RESOLUTION_U_PIKO_R_2019
+                LupineModel.NANO_AF -> RESOLUTION_U_NANO_AF
                 else -> RESOLUTION_U_CLASSIC
             }
 
