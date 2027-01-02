@@ -165,7 +165,7 @@ High beam is reached from any state with `[0x74, 0x12]` followed by `[0x74, 0x11
 - `[4]`: status LEDs of the remote buttons. `0x01` green on (daytime running light or low beam), `0x04` blue on (high beam), `0x00` off.
 - Daytime running light and low beam cannot be told apart reliably. `[10]` varies with brightness and temperature and overlaps between modes.
 - The brightness automatic and its automatic switch from daytime running light to low beam send no notification. Poll the lamp to see the result. The extension polls a Nano AF right after connecting and then every ten minutes, because every poll makes the lamp flash.
-- `[5]` stayed `0`, so the consumed capacity is not available. The battery voltage is `[7] * 0.082` V. The factor comes from a single comparison with a multimeter (7.29 V at raw value 89) and has not been checked with a nearly empty battery.
+- `[5]` stayed `0`, so the consumed capacity is not available. The battery voltage is `[7] * 0.082` V. The factor comes from two comparisons with a multimeter while the lamp was off: 7.29 V at raw value 89 and 7.03 V at raw value 84. Near an empty battery the result is about 0.1 V too low.
 
 ### 6.3 Behaviour of the lamp
 
