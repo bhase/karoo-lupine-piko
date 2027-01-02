@@ -2,6 +2,10 @@ package org.happycode.karoo.lupinepiko.application
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class HighBeamConnectGuard(
@@ -10,15 +14,15 @@ class HighBeamConnectGuard(
     private val onReleaseFailed: (Throwable) -> Unit = {},
 ) {
     fun start(scope: CoroutineScope): Job = scope.launch {
-        var checkedThisConnection = false
-        gateway.state.collect { state ->
-            when {
-                !state.isConnected -> checkedThisConnection = false
-                state.telemetry != null && !checkedThisConnection -> {
-                    checkedThisConnection = true
-                    releaseHighBeam()?.onFailure(onReleaseFailed)
+        gateway.state
+            .map { it.isConnected }
+            .distinctUntilChanged()
+            .collectLatest { isConnected ->
+                if (!isConnected) {
+                    return@collectLatest
                 }
+                gateway.state.first { it.telemetry != null }
+                releaseHighBeam()?.onFailure(onReleaseFailed)
             }
-        }
     }
 }
