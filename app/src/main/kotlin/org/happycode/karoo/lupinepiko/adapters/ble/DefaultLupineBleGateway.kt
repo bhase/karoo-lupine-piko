@@ -45,7 +45,9 @@ class DefaultLupineBleGateway(
         )
         modeCommandMutex.withLock {
             payloads.forEachIndexed { index, payload ->
-                if (index > 0) delay(buttonStepDelay)
+                if (index > 0) {
+                    delay(buttonStepDelay)
+                }
                 sender(payload)
             }
         }
