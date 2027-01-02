@@ -175,6 +175,22 @@ class LightModeControlUseCasesTest : ShouldSpec({
             afterRestore.currentMode shouldBe LightMode.HIGH
         }
 
+        should("turn on to the configured high beam mode when there is no previous bright mode") {
+            // given
+            val togglePower = TogglePowerUseCase(
+                gateway = connectedGateway(LightState(currentMode = LightMode.OFF)),
+                configRepository = SharedPrefsLightConfigRepository(
+                    initialConfig = QuickDimConfig(highBeamMode = LightMode.MEDIUM),
+                ),
+            )
+
+            // when
+            val result = togglePower().getOrThrow()
+
+            // then
+            result.currentMode shouldBe LightMode.MEDIUM
+        }
+
         should("switch a Nano AF on to low beam even when the previous mode was high beam") {
             // given
             val telemetry = LightTelemetry(

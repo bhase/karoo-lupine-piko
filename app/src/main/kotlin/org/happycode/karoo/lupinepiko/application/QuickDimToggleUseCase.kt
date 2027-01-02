@@ -2,7 +2,6 @@ package org.happycode.karoo.lupinepiko.application
 
 import org.happycode.karoo.lupinepiko.domain.LightMode
 import org.happycode.karoo.lupinepiko.domain.LightState
-import org.happycode.karoo.lupinepiko.domain.LupineModel
 
 class QuickDimToggleUseCase(
     private val gateway: LupineBleGateway,
@@ -13,7 +12,7 @@ class QuickDimToggleUseCase(
         val config = configRepository.config.value
 
         val targetMode = when {
-            currentState.currentMode == LightMode.OFF && currentState.model == LupineModel.NANO_AF ->
+            currentState.currentMode == LightMode.OFF && currentState.model?.startsInLowBeam == true ->
                 LightMode.DIMMED
             currentState.currentMode == LightMode.OFF -> config.highBeamMode
             currentState.currentMode == config.dimmedMode || currentState.isDimmedForOncoming ->

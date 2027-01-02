@@ -12,4 +12,10 @@ data class LightState(
 
     val isHighBeamOnNanoAf: Boolean
         get() = isConnected && currentMode.isBright && model == LupineModel.NANO_AF
+
+    fun nextPowerToggleMode(fallbackBrightMode: LightMode): LightMode = when {
+        currentMode != LightMode.OFF -> LightMode.OFF
+        model?.startsInLowBeam == true -> LightMode.DIMMED
+        else -> previousBrightMode.takeIf { it.isBright } ?: fallbackBrightMode
+    }
 }
