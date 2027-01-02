@@ -110,6 +110,26 @@ class HighBeamConnectGuardTest : ShouldSpec({
         fixture.gateway.state.value.currentMode shouldBe LightMode.HIGH
     }
 
+    should("report the error when switching to low beam fails") {
+        // given
+        val writeError = IllegalStateException("BLE write failed")
+        val reportedErrors = mutableListOf<Throwable>()
+        val gateway = DefaultLupineBleGateway(commandSender = { throw writeError })
+        val testScope = TestScope(StandardTestDispatcher())
+        HighBeamConnectGuard(
+            gateway = gateway,
+            onReleaseFailed = { reportedErrors += it },
+        ).start(testScope.backgroundScope)
+
+        // when
+        gateway.onConnectionChanged(true)
+        gateway.onTelemetryReceived(telemetry(LupineModel.NANO_AF, isHighBeamActive = true))
+        testScope.runCurrent()
+
+        // then
+        reportedErrors shouldBe listOf(writeError)
+    }
+
     should("switch to low beam again after a reconnect shows high beam") {
         // given
         val fixture = Fixture()

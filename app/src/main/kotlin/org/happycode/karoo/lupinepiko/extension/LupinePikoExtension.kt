@@ -145,7 +145,11 @@ class LupinePikoExtension(
             Timber.plant(Timber.DebugTree())
         }
         startAutoDimObserver()
-        highBeamGuardJob = HighBeamConnectGuard(gateway, releaseHighBeamUseCase).start(defaultScope)
+        highBeamGuardJob = HighBeamConnectGuard(
+            gateway = gateway,
+            releaseHighBeam = releaseHighBeamUseCase,
+            onReleaseFailed = ::logHighBeamReleaseFailure,
+        ).start(defaultScope)
     }
 
     override fun onDestroy() {
@@ -164,12 +168,18 @@ class LupinePikoExtension(
             !gateway.state.value.isHighBeamOnNanoAf || !defaultScope.isActive -> cleanUp()
             else -> defaultScope.launch {
                 try {
-                    withTimeoutOrNull(HIGH_BEAM_RELEASE_TIMEOUT_MS.milliseconds) { releaseHighBeamUseCase() }
+                    withTimeoutOrNull(HIGH_BEAM_RELEASE_TIMEOUT_MS.milliseconds) {
+                        releaseHighBeamUseCase()?.onFailure(::logHighBeamReleaseFailure)
+                    }
                 } finally {
                     cleanUp()
                 }
             }
         }
+    }
+
+    private fun logHighBeamReleaseFailure(error: Throwable) {
+        Timber.tag(TAG).w(error, "Switching the Nano AF to low beam failed")
     }
 
     private fun startAutoDimObserver() {

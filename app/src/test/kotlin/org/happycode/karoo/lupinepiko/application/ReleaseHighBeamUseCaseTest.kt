@@ -48,6 +48,41 @@ class ReleaseHighBeamUseCaseTest : ShouldSpec({
         fixture.sentPayloads shouldBe listOf(LupinePacketCodec.encodeDownSideSwitch().toList())
     }
 
+    should("return the failure when the low beam command cannot be sent") {
+        // given
+        val gateway = DefaultLupineBleGateway(
+            initialState = LightState(
+                currentMode = LightMode.HIGH,
+                isConnected = true,
+                model = LupineModel.NANO_AF,
+            ),
+            commandSender = { error("BLE write failed") },
+        )
+
+        // when
+        val result = ReleaseHighBeamUseCase(gateway)()
+
+        // then
+        result?.isFailure shouldBe true
+        gateway.state.value.currentMode shouldBe LightMode.HIGH
+    }
+
+    should("do nothing when there is no telemetry and the lamp model is unknown") {
+        // given
+        val sentPayloads = mutableListOf<List<Byte>>()
+        val gateway = DefaultLupineBleGateway(
+            initialState = LightState(currentMode = LightMode.HIGH, isConnected = true, telemetry = null),
+            commandSender = { sentPayloads += it.toList() },
+        )
+
+        // when
+        val result = ReleaseHighBeamUseCase(gateway)()
+
+        // then
+        result shouldBe null
+        sentPayloads shouldBe emptyList()
+    }
+
     should("leave a Nano AF alone when it already shows low beam") {
         // given
         val fixture = Fixture(model = LupineModel.NANO_AF, mode = LightMode.DIMMED)

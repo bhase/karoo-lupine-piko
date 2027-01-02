@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 class HighBeamConnectGuard(
     private val gateway: LupineBleGateway,
     private val releaseHighBeam: ReleaseHighBeamUseCase = ReleaseHighBeamUseCase(gateway),
+    private val onReleaseFailed: (Throwable) -> Unit = {},
 ) {
     fun start(scope: CoroutineScope): Job = scope.launch {
         var checkedThisConnection = false
@@ -15,7 +16,7 @@ class HighBeamConnectGuard(
                 !state.isConnected -> checkedThisConnection = false
                 state.telemetry != null && !checkedThisConnection -> {
                     checkedThisConnection = true
-                    releaseHighBeam()
+                    releaseHighBeam()?.onFailure(onReleaseFailed)
                 }
             }
         }
