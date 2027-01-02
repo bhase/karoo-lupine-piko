@@ -225,6 +225,21 @@ class LupinePacketCodecTest : ShouldSpec({
             off?.isHighBeamActive shouldBe false
         }
 
+        should("not report high beam when a Nano AF is off but the blue LED flag is set") {
+            // given
+            val packet = byteArrayOf(
+                0x74, 0x90.toByte(), 0x00, 0x90.toByte(), 0x04, 0x00, 0x00, 0x5F,
+                0x00, 0xA8.toByte(), 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            )
+
+            // when
+            val telemetry = LupinePacketCodec.decodeStatus(packet)
+
+            // then
+            telemetry?.isLampOff shouldBe true
+            telemetry?.isHighBeamActive shouldBe false
+        }
+
         should("decode the Nano AF battery voltage with its measured factor") {
             // given
             val packet = byteArrayOf(

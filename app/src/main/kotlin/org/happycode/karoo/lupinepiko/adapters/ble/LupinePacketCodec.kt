@@ -118,6 +118,7 @@ object LupinePacketCodec {
             val model = decodeModel(highNibble = highNibble, lowNibble = lowNibble)
             val swRev = packet[2].toInt() and 0xFF
             val lampFlag = packet[3].toInt() and 0xFF
+            val isLampOff = (lampFlag and LAMP_FLAG_OFF) != 0
             val ledFlag = packet[4].toInt() and 0xFF
             val ahCountHigh = packet[5].toInt() and 0xFF
             val adUAkku = packet[7].toInt() and 0xFF
@@ -135,13 +136,13 @@ object LupinePacketCodec {
                 model = model,
                 hardwareRevision = lowNibble,
                 softwareRevision = swRev,
-                isLampOff = (lampFlag and LAMP_FLAG_OFF) != 0,
+                isLampOff = isLampOff,
                 batteryVoltage = adUAkku * voltageFactor,
                 ledCurrentAmps = (adILed / RESOLUTION_I_DIVISOR) * RESOLUTION_I_BASE,
                 maxCurrentAmps = (mKeyI / RESOLUTION_I_DIVISOR) * RESOLUTION_I_BASE,
                 consumedAh = ahCountHigh * RESOLUTION_AH,
                 temperatureCelsius = decodeTemperature(adTemp),
-                isHighBeamActive = model == LupineModel.NANO_AF && (ledFlag and LED_FLAG_BLUE_ON) != 0,
+                isHighBeamActive = !isLampOff && model == LupineModel.NANO_AF && (ledFlag and LED_FLAG_BLUE_ON) != 0,
             )
         }
 
