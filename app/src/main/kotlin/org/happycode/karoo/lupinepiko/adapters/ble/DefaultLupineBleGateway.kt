@@ -37,11 +37,11 @@ class DefaultLupineBleGateway(
     }
 
     override suspend fun applyMode(mode: LightMode): Result<LightState> = sendGuarded { sender ->
-        val currentTelemetry = _state.value.telemetry
+        val currentState = _state.value
         val payloads = LupinePacketCodec.encodeMode(
             mode = mode,
-            softwareRevision = currentTelemetry?.softwareRevision ?: 0,
-            model = currentTelemetry?.model ?: LupineModel.PIKO_R_2019,
+            softwareRevision = currentState.telemetry?.softwareRevision ?: 0,
+            model = currentState.model ?: LupineModel.PIKO_R_2019,
         )
         modeCommandMutex.withLock {
             payloads.forEachIndexed { index, payload ->
@@ -98,6 +98,7 @@ class DefaultLupineBleGateway(
             current.copy(
                 isConnected = isConnected,
                 telemetry = if (isConnected) current.telemetry else null,
+                model = if (isConnected) current.model else null,
             )
         }
     }
@@ -107,6 +108,7 @@ class DefaultLupineBleGateway(
             current.copy(
                 isConnected = true,
                 telemetry = telemetry,
+                model = telemetry.model,
                 currentMode = reportedMode(telemetry = telemetry, currentMode = current.currentMode),
                 previousBrightMode = when {
                     telemetry.isLampOff && current.currentMode.isBright -> current.currentMode

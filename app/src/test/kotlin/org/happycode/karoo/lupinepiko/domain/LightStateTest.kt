@@ -19,6 +19,23 @@ class LightStateTest : ShouldSpec({
             maxState.isDimmedForOncoming shouldBe false
         }
 
+        should("report high beam on a Nano AF even without telemetry") {
+            // given
+            val state = LightState(
+                currentMode = LightMode.HIGH,
+                isConnected = true,
+                telemetry = null,
+                model = LupineModel.NANO_AF,
+            )
+
+            // then
+            state.isHighBeamOnNanoAf shouldBe true
+            state.copy(currentMode = LightMode.DIMMED).isHighBeamOnNanoAf shouldBe false
+            state.copy(isConnected = false).isHighBeamOnNanoAf shouldBe false
+            state.copy(model = LupineModel.PIKO_R_2019).isHighBeamOnNanoAf shouldBe false
+            state.copy(model = null).isHighBeamOnNanoAf shouldBe false
+        }
+
         should("provide expected default cycle modes and preset groups when accessed") {
             // then
             LightMode.defaultCycleModes.shouldContainExactly(

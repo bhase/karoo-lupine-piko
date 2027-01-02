@@ -372,6 +372,32 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
             gateway.state.value.currentMode shouldBe LightMode.MAX
         }
 
+        should("keep using virtual buttons after telemetry is lost") {
+            // given
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { sentPayloads.add(it.toList()) }
+            gateway.onTelemetryLost()
+
+            // when
+            gateway.applyMode(LightMode.DIMMED)
+
+            // then
+            gateway.state.value.telemetry shouldBe null
+            gateway.state.value.model shouldBe LupineModel.NANO_AF
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12))
+        }
+
+        should("forget the lamp model when the connection ends") {
+            // given
+            val gateway = nanoGateway {}
+
+            // when
+            gateway.onConnectionChanged(false)
+
+            // then
+            gateway.state.value.model shouldBe null
+        }
+
         should("report off when the lamp reports off") {
             // given
             val gateway = nanoGateway {}

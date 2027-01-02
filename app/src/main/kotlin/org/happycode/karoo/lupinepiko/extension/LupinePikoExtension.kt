@@ -48,7 +48,6 @@ import org.happycode.karoo.lupinepiko.application.QuickDimToggleUseCase
 import org.happycode.karoo.lupinepiko.application.ReleaseHighBeamUseCase
 import org.happycode.karoo.lupinepiko.application.TogglePowerUseCase
 import org.happycode.karoo.lupinepiko.domain.BleConnectionState
-import org.happycode.karoo.lupinepiko.domain.LightTelemetry
 import org.happycode.karoo.lupinepiko.domain.LupineModel
 import timber.log.Timber
 import kotlin.time.Duration.Companion.milliseconds
@@ -430,11 +429,11 @@ class LupinePikoExtension(
                 }
             }
             if (statusPollIntervalMs <= 0L) break
-            delay(statusPollIntervalFor(gateway.state.value.telemetry).milliseconds)
+            delay(statusPollIntervalFor(gateway.state.value.model).milliseconds)
         }
     }
 
-    private fun statusPollIntervalFor(telemetry: LightTelemetry?): Long = when (telemetry?.model) {
+    private fun statusPollIntervalFor(model: LupineModel?): Long = when (model) {
         LupineModel.NANO_AF -> maxOf(statusPollIntervalMs, NANO_STATUS_POLL_INTERVAL_MS)
         else -> statusPollIntervalMs
     }

@@ -13,7 +13,7 @@ class QuickDimToggleUseCase(
         val config = configRepository.config.value
 
         val targetMode = when {
-            currentState.currentMode == LightMode.OFF && currentState.telemetry?.model == LupineModel.NANO_AF ->
+            currentState.currentMode == LightMode.OFF && currentState.model == LupineModel.NANO_AF ->
                 LightMode.DIMMED
             currentState.currentMode == LightMode.OFF -> config.highBeamMode
             currentState.currentMode == config.dimmedMode || currentState.isDimmedForOncoming ->

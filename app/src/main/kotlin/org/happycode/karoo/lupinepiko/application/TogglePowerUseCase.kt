@@ -11,7 +11,7 @@ class TogglePowerUseCase(
     suspend operator fun invoke(): Result<LightState> {
         val currentState = gateway.state.value
         val targetMode = when (currentState.currentMode) {
-            LightMode.OFF -> if (currentState.telemetry?.model == LupineModel.NANO_AF) {
+            LightMode.OFF -> if (currentState.model == LupineModel.NANO_AF) {
                 LightMode.DIMMED
             } else {
                 currentState.previousBrightMode.takeIf { it != LightMode.OFF }

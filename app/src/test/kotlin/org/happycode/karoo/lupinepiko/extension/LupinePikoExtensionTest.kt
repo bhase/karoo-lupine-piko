@@ -981,6 +981,35 @@ class LupinePikoExtensionTest : ShouldSpec({
         }
     }
 
+    should("keep the ten minute polling of a Nano AF after telemetry is lost") {
+        runTest(UnconfinedTestDispatcher()) {
+            // given
+            val notificationsEnabledFlow = MutableSharedFlow<Unit>()
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns MutableStateFlow(BleConnectionState.CONNECTED)
+                every { notificationsEnabled } returns notificationsEnabledFlow
+                every { incomingData } returns MutableSharedFlow()
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                initialMode = LightMode.DIMMED,
+                telemetry = nanoTelemetry(),
+            )
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", mockk(relaxed = true))
+            notificationsEnabledFlow.emit(Unit)
+            runCurrent()
+
+            // when
+            gateway.onTelemetryLost()
+            advanceTimeBy(LupinePikoExtension.NANO_STATUS_POLL_INTERVAL_MS + 10_000L)
+            runCurrent()
+
+            // then
+            coVerify(exactly = 2) { bleManager.writeCommand(LupinePacketCodec.encodeStatusPoll()) }
+        }
+    }
+
     should("stop polling when disconnected and resume when notifications are re-enabled after reconnect") {
         runTest(UnconfinedTestDispatcher()) {
             // given
