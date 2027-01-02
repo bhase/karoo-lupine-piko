@@ -391,6 +391,39 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
             }
         }
 
+        should("finish the high beam button sequence before sending status polls and button commands") {
+            runTest {
+                // given
+                val sentPayloads = mutableListOf<List<Byte>>()
+                val gateway = nanoGateway(buttonStepDelay = 500.milliseconds) { sentPayloads.add(it.toList()) }
+
+                // when
+                launch { gateway.applyMode(LightMode.HIGH) }
+                runCurrent()
+                launch { gateway.pollStatus() }
+                launch { gateway.sendButtonSwitch() }
+                launch { gateway.sendStepUp() }
+                launch { gateway.sendStepDown() }
+                runCurrent()
+
+                // then
+                sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12))
+
+                // when
+                advanceUntilIdle()
+
+                // then
+                sentPayloads shouldBe listOf(
+                    listOf<Byte>(0x74, 0x12),
+                    listOf<Byte>(0x74, 0x11),
+                    listOf<Byte>(0x74, 0x00),
+                    listOf<Byte>(0x74, 0x11),
+                    listOf<Byte>(0x74, 0x41),
+                    listOf<Byte>(0x74, 0x42),
+                )
+            }
+        }
+
         should("follow the lamp when high beam was switched on with the physical remote") {
             // given
             val gateway = nanoGateway {}

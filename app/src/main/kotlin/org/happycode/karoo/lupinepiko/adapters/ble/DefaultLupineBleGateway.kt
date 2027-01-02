@@ -24,7 +24,7 @@ class DefaultLupineBleGateway(
 ) : LupineBleGateway {
     private val _state = MutableStateFlow(initialState)
     override val state: StateFlow<LightState> = _state.asStateFlow()
-    private val modeCommandMutex = Mutex()
+    private val commandMutex = Mutex()
 
     fun setCommandSender(sender: suspend (ByteArray) -> Unit) {
         commandSender = sender
@@ -37,31 +37,29 @@ class DefaultLupineBleGateway(
     }
 
     override suspend fun applyMode(mode: LightMode): Result<LightState> = sendGuarded { sender ->
-        modeCommandMutex.withLock {
-            val currentState = _state.value
-            val payloads = LupinePacketCodec.encodeMode(
-                mode = mode,
-                softwareRevision = currentState.telemetry?.softwareRevision ?: 0,
-                model = currentState.model ?: LupineModel.PIKO_R_2019,
-            )
-            payloads.forEachIndexed { index, payload ->
-                if (index > 0) {
-                    delay(buttonStepDelay)
-                }
-                sender(payload)
+        val currentState = _state.value
+        val payloads = LupinePacketCodec.encodeMode(
+            mode = mode,
+            softwareRevision = currentState.telemetry?.softwareRevision ?: 0,
+            model = currentState.model ?: LupineModel.PIKO_R_2019,
+        )
+        payloads.forEachIndexed { index, payload ->
+            if (index > 0) {
+                delay(buttonStepDelay)
             }
-            _state.update { current ->
-                current.copy(
-                    currentMode = mode,
-                    previousBrightMode = when {
-                        mode.isBright -> mode
-                        current.currentMode.isBright -> current.currentMode
-                        else -> current.previousBrightMode
-                    },
-                )
-            }
-            _state.value
+            sender(payload)
         }
+        _state.update { current ->
+            current.copy(
+                currentMode = mode,
+                previousBrightMode = when {
+                    mode.isBright -> mode
+                    current.currentMode.isBright -> current.currentMode
+                    else -> current.previousBrightMode
+                },
+            )
+        }
+        _state.value
     }
 
     override suspend fun sendButtonSwitch(): Result<Unit> = sendGuarded { sender ->
@@ -88,7 +86,8 @@ class DefaultLupineBleGateway(
     private suspend fun <T> sendGuarded(
         block: suspend (suspend (ByteArray) -> Unit) -> T,
     ): Result<T> = runCatching {
-        block(requireConnectedSender())
+        val sender = requireConnectedSender()
+        commandMutex.withLock { block(sender) }
     }.onFailure { error ->
         if (error is CancellationException) throw error
     }
