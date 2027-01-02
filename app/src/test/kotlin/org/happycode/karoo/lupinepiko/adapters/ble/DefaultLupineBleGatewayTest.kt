@@ -3,6 +3,10 @@ package org.happycode.karoo.lupinepiko.adapters.ble
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -11,6 +15,7 @@ import org.happycode.karoo.lupinepiko.domain.LightMode
 import org.happycode.karoo.lupinepiko.domain.LightState
 import org.happycode.karoo.lupinepiko.domain.LightTelemetry
 import org.happycode.karoo.lupinepiko.domain.LupineModel
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -336,6 +341,56 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
             }
         }
 
+        should("keep the state of the last command when two commands overlap") {
+            // given
+            val firstWrite = CompletableDeferred<Unit>()
+            val sentPayloads = mutableListOf<List<Byte>>()
+            val gateway = nanoGateway { payload ->
+                sentPayloads.add(payload.toList())
+                if (sentPayloads.size == 1) {
+                    firstWrite.await()
+                }
+            }
+            val scope = CoroutineScope(ImmediateDispatcher)
+            scope.launch { gateway.applyMode(LightMode.DIMMED) }
+            scope.launch { gateway.applyMode(LightMode.OFF) }
+
+            // when
+            firstWrite.complete(Unit)
+
+            // then
+            sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x12), listOf<Byte>(0x74, 0x31))
+            gateway.state.value.currentMode shouldBe LightMode.OFF
+        }
+
+        should("use the lamp model that became known while the command was waiting") {
+            runTest {
+                // given
+                val firstWrite = CompletableDeferred<Unit>()
+                val sentPayloads = mutableListOf<List<Byte>>()
+                val gateway = DefaultLupineBleGateway(
+                    initialState = LightState(isConnected = true),
+                    commandSender = { payload ->
+                        sentPayloads.add(payload.toList())
+                        if (sentPayloads.size == 1) {
+                            firstWrite.await()
+                        }
+                    },
+                )
+                launch { gateway.applyMode(LightMode.OFF) }
+                launch { gateway.applyMode(LightMode.DIMMED) }
+                runCurrent()
+
+                // when
+                gateway.onTelemetryReceived(nanoTelemetry())
+                firstWrite.complete(Unit)
+                runCurrent()
+
+                // then
+                sentPayloads shouldBe listOf(listOf<Byte>(0x74, 0x31), listOf<Byte>(0x74, 0x12))
+            }
+        }
+
         should("follow the lamp when high beam was switched on with the physical remote") {
             // given
             val gateway = nanoGateway {}
@@ -411,6 +466,10 @@ class DefaultLupineBleGatewayTest : ShouldSpec({
         }
     }
 })
+
+private object ImmediateDispatcher : CoroutineDispatcher() {
+    override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+}
 
 private fun nanoGateway(
     buttonStepDelay: Duration = Duration.ZERO,
