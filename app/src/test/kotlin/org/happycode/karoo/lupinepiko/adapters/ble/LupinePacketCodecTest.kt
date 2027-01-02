@@ -1,5 +1,6 @@
 package org.happycode.karoo.lupinepiko.adapters.ble
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
@@ -77,6 +78,15 @@ class LupinePacketCodecTest : ShouldSpec({
     }
 
     context("LupinePacketCodec Nano AF button sequences") {
+        should("reject direct mode for a Nano AF in every light mode") {
+            // then
+            LightMode.entries.forEach { mode ->
+                shouldThrow<IllegalStateException> {
+                    LupinePacketCodec.encodeDirectMode(mode = mode, model = LupineModel.NANO_AF)
+                }
+            }
+        }
+
         should("encode off as the main button off command") {
             // when
             val payloads = LupinePacketCodec.encodeMode(mode = LightMode.OFF, model = LupineModel.NANO_AF)

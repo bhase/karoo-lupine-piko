@@ -69,8 +69,8 @@ object LupinePacketCodec {
         mode: LightMode,
         softwareRevision: Int = 0,
         model: LupineModel = LupineModel.PIKO_R_2019,
-    ): ByteArray = when (mode) {
-        LightMode.OFF -> encodeUpSideSwitchOff()
+    ): ByteArray = when {
+        mode == LightMode.OFF && model != LupineModel.NANO_AF -> encodeUpSideSwitchOff()
         else -> when (model) {
             LupineModel.NANO_AF -> error("Nano AF has no direct brightness mode, use encodeMode")
             LupineModel.PIKO_R_2019 -> byteArrayOf(
