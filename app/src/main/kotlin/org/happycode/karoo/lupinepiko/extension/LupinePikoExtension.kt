@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -444,7 +445,17 @@ class LupinePikoExtension(
                 }
             }
             if (statusPollIntervalMs <= 0L) break
-            delay(statusPollIntervalFor(gateway.state.value.model).milliseconds)
+            awaitNextPoll()
+        }
+    }
+
+    private suspend fun awaitNextPoll() {
+        val intervalMs = statusPollIntervalFor(gateway.state.value.model)
+        val slowerModelDetected = withTimeoutOrNull(intervalMs.milliseconds) {
+            gateway.state.first { statusPollIntervalFor(it.model) > intervalMs }
+        } != null
+        if (slowerModelDetected) {
+            awaitNextPoll()
         }
     }
 
