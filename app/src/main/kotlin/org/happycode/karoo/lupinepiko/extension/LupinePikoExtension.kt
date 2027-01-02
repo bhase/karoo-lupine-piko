@@ -498,7 +498,7 @@ class LupinePikoExtension(
         private const val TAG = "PIKO_SCAN"
         private const val UID_PREFIX = "piko-"
         private const val DEFAULT_DISPLAY_NAME = "Lupine Piko"
-        private const val HIGH_BEAM_RELEASE_TIMEOUT_MS = 1_500L
+        const val HIGH_BEAM_RELEASE_TIMEOUT_MS = 1_500L
 
         const val ACTION_TOGGLE_DIM = "action_toggle_dim"
         const val ACTION_CYCLE_MODE = "action_cycle_mode"

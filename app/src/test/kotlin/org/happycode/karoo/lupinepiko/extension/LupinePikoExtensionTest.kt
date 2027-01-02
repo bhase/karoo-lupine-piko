@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -877,6 +878,78 @@ class LupinePikoExtensionTest : ShouldSpec({
             verify(exactly = 1) { olderManager.stop() }
             verify(exactly = 0) { newerManager.stop() }
             gateway.state.value.currentMode shouldBe LightMode.HIGH
+        }
+    }
+
+    should("stop the connection after the release timeout when the low beam command hangs") {
+        runTest(StandardTestDispatcher()) {
+            // given
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns MutableStateFlow(BleConnectionState.CONNECTED)
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns MutableSharedFlow()
+                coEvery { writeCommand(any()) } coAnswers { awaitCancellation() }
+            }
+            val karooSystem = mockk<KarooSystemService>(relaxed = true) {
+                every { connect(any()) } answers { firstArg<(Boolean) -> Unit>().invoke(true) }
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                initialMode = LightMode.HIGH,
+                telemetry = nanoTelemetry(isHighBeamActive = true),
+                karooSystem = karooSystem,
+            )
+            val emitter = mockk<Emitter<DeviceEvent>>(relaxed = true)
+            val cancelSlot = slot<() -> Unit>()
+            every { emitter.setCancellable(capture(cancelSlot)) } returns Unit
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", emitter)
+            runCurrent()
+
+            // when
+            cancelSlot.captured.invoke()
+            advanceTimeBy(LupinePikoExtension.HIGH_BEAM_RELEASE_TIMEOUT_MS - 1L)
+            runCurrent()
+
+            // then
+            coVerify(exactly = 1) { bleManager.writeCommand(LupinePacketCodec.encodeDownSideSwitch()) }
+            verify(exactly = 0) { bleManager.stop() }
+
+            // when
+            advanceTimeBy(1L)
+            runCurrent()
+
+            // then
+            verify(exactly = 1) { bleManager.stop() }
+            verify(exactly = 1) { karooSystem.dispatch(ofType<ReleaseBluetooth>()) }
+        }
+    }
+
+    should("cancel the scope after the release timeout when the low beam command hangs on destroy") {
+        runTest(StandardTestDispatcher()) {
+            // given
+            val lifecycleScope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+            val lifecycleExtension = createTestExtension(
+                scope = lifecycleScope,
+                commandSender = { awaitCancellation() },
+                initialMode = LightMode.HIGH,
+                telemetry = nanoTelemetry(isHighBeamActive = true),
+            )
+
+            // when
+            lifecycleExtension.onDestroy()
+            advanceTimeBy(LupinePikoExtension.HIGH_BEAM_RELEASE_TIMEOUT_MS - 1L)
+            runCurrent()
+
+            // then
+            lifecycleScope.isActive shouldBe true
+
+            // when
+            advanceTimeBy(1L)
+            runCurrent()
+
+            // then
+            lifecycleScope.isActive shouldBe false
         }
     }
 
