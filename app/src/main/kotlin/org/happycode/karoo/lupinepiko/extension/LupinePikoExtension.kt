@@ -439,13 +439,12 @@ class LupinePikoExtension(
         else -> statusPollIntervalMs
     }
 
-    private fun telemetryTimeoutFor(model: LupineModel): Long = when (model) {
-        LupineModel.NANO_AF -> maxOf(telemetryTimeoutMs, NANO_TELEMETRY_TIMEOUT_MS)
-        else -> telemetryTimeoutMs
-    }
-
     private fun CoroutineScope.launchTelemetryTimeout(sessionToken: Any, model: LupineModel): Job? =
-        telemetryTimeoutFor(model).takeIf { it > 0L }?.let { timeoutMs ->
+        telemetryTimeoutMs.takeIf { it > 0L }?.let { baseTimeoutMs ->
+            val timeoutMs = when (model) {
+                LupineModel.NANO_AF -> maxOf(baseTimeoutMs, NANO_TELEMETRY_TIMEOUT_MS)
+                else -> baseTimeoutMs
+            }
             launch {
                 delay(timeoutMs.milliseconds)
                 if (activeConnectionToken === sessionToken) {

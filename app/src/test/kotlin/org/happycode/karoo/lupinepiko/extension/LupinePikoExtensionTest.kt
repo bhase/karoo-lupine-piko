@@ -732,6 +732,38 @@ class LupinePikoExtensionTest : ShouldSpec({
         }
     }
 
+    should("keep Nano AF telemetry without a time limit when telemetry timeouts are disabled") {
+        runTest(StandardTestDispatcher()) {
+            // given
+            val incomingDataFlow = MutableSharedFlow<ByteArray>()
+            val bleManager = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns MutableStateFlow(BleConnectionState.CONNECTED)
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns incomingDataFlow
+            }
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> bleManager },
+                telemetryTimeoutMs = 0L,
+            )
+            val nanoStatusPacket = byteArrayOf(
+                0x74, 0x90.toByte(), 0, 0x10, 0x01, 0, 0, 0x5F,
+                0, 0, 0x0A, 0, 0, 0, 0, 0,
+            )
+
+            // when
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", mockk(relaxed = true))
+            runCurrent()
+            incomingDataFlow.emit(nanoStatusPacket)
+            runCurrent()
+            advanceTimeBy(LupinePikoExtension.NANO_TELEMETRY_TIMEOUT_MS + 1L)
+            runCurrent()
+
+            // then
+            gateway.state.value.telemetry?.model shouldBe LupineModel.NANO_AF
+        }
+    }
+
     should("connect alert dispatcher on create and disconnect it while cancelling scope when destroyed") {
         // given
         val lifecycleScope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
