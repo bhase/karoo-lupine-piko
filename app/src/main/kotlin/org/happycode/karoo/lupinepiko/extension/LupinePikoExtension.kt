@@ -365,7 +365,7 @@ class LupinePikoExtension(
         emitter.setCancellable {
             Timber.tag(TAG).d("connectDevice(): cancelled for uid=%s", uid)
             flowCollectionJob.cancel()
-            releaseHighBeamThen {
+            val endSession = {
                 bleManager.stop()
                 bluetoothLease.release()
                 connectionKarooSystem.disconnect()
@@ -374,6 +374,11 @@ class LupinePikoExtension(
                     activeConnectionToken = null
                     gateway.onConnectionChanged(false)
                 }
+            }
+            if (activeConnectionToken === sessionToken) {
+                releaseHighBeamThen(endSession)
+            } else {
+                endSession()
             }
         }
 

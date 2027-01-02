@@ -846,6 +846,40 @@ class LupinePikoExtensionTest : ShouldSpec({
         }
     }
 
+    should("leave the lamp of a newer connection alone when an older connection is cancelled") {
+        runTest(UnconfinedTestDispatcher()) {
+            // given
+            fun connectedManager() = mockk<LupineBleManager>(relaxed = true) {
+                every { connectionState } returns MutableStateFlow(BleConnectionState.CONNECTED)
+                every { notificationsEnabled } returns MutableSharedFlow()
+                every { incomingData } returns MutableSharedFlow()
+            }
+            val olderManager = connectedManager()
+            val newerManager = connectedManager()
+            val managers = ArrayDeque(listOf(olderManager, newerManager))
+            val extensionWithBle = createTestExtension(
+                scope = backgroundScope,
+                bleManagerFactory = { _, _ -> managers.removeFirst() },
+                initialMode = LightMode.HIGH,
+                telemetry = nanoTelemetry(isHighBeamActive = true),
+            )
+            val olderEmitter = mockk<Emitter<DeviceEvent>>(relaxed = true)
+            val cancelOlder = slot<() -> Unit>()
+            every { olderEmitter.setCancellable(capture(cancelOlder)) } returns Unit
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", olderEmitter)
+            extensionWithBle.connectDevice("piko-11:22:33:44:55:66", mockk(relaxed = true))
+
+            // when
+            cancelOlder.captured.invoke()
+
+            // then
+            coVerify(exactly = 0) { newerManager.writeCommand(any()) }
+            verify(exactly = 1) { olderManager.stop() }
+            verify(exactly = 0) { newerManager.stop() }
+            gateway.state.value.currentMode shouldBe LightMode.HIGH
+        }
+    }
+
     should("switch a Nano AF to low beam before cancelling the scope when destroyed") {
         // given
         val lifecycleScope = CoroutineScope(UnconfinedTestDispatcher() + SupervisorJob())
